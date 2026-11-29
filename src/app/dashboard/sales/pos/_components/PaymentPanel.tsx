@@ -136,9 +136,21 @@ export function PaymentPanel({
         )}
 
         {/* Bill Total Banner */}
-        <div className="bg-ink-50 rounded-xl p-3 flex items-center justify-between">
-          <span className="text-xs font-semibold text-ink-600">Net Payable Amount</span>
-          <span className="text-xl font-bold font-mono text-ink-900" data-testid="net-payable-amount">{formatINR(totalPaise)}</span>
+        <div className="bg-ink-50 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <span className="text-xs font-semibold text-ink-600 block">Net Payable Amount</span>
+            <span className="text-xl font-bold font-mono text-ink-900" data-testid="net-payable-amount">{formatINR(totalPaise)}</span>
+          </div>
+          {customer && (
+            <button
+              type="button"
+              onClick={() => onUpdateSplit({ cash: "", upi: "", card: "" })}
+              className="btn btn-secondary btn-sm !text-[11px] font-bold text-amber-800 border-amber-300 hover:bg-amber-50 shrink-0"
+              title="Clear all paid amounts to put 100% of this bill on Customer Udhaar"
+            >
+              Full Udhaar (₹0 Now)
+            </button>
+          )}
         </div>
 
         {/* Loyalty Points Redemption (Task A2.7) */}
@@ -333,9 +345,20 @@ export function PaymentPanel({
           )}
 
           {remainingDuePaise > 0 && (
-            <div className="flex justify-between text-amber-800 bg-amber-50 p-2 rounded-lg font-bold">
-              <span>Customer Credit (Unpaid):</span>
-              <span className="font-mono">{formatINR(remainingDuePaise)}</span>
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-amber-800 bg-amber-50 p-2 rounded-lg font-bold">
+                <span>Customer Credit (Unpaid):</span>
+                <span className="font-mono">{formatINR(remainingDuePaise)}</span>
+              </div>
+              {!customer ? (
+                <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 p-2 rounded-lg font-medium">
+                  Select a customer in POS first to put {formatINR(remainingDuePaise)} on Udhaar / credit.
+                </div>
+              ) : (customer.creditLimit ?? 0) <= 0 ? (
+                <div className="text-[11px] text-amber-900 bg-amber-100/70 border border-amber-300 p-2 rounded-lg font-medium">
+                  {customer.name} currently has ₹0 credit limit. Click <strong>Edit Limit</strong> on the customer card (press Esc) to set a credit limit before billing on Udhaar.
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -352,7 +375,7 @@ export function PaymentPanel({
           <button
             type="button"
             onClick={onSubmit}
-            disabled={isSubmitting}
+            disabled={isSubmitting || (remainingDuePaise > 0 && !customer)}
             className="btn btn-primary btn-sm px-4 font-bold"
           >
             {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}

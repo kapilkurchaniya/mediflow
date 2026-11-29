@@ -190,6 +190,7 @@ export function RetailPosTerminal() {
             prescriptionDate: prescription.prescriptionDate
               ? new Date(prescription.prescriptionDate).toISOString().slice(0, 10)
               : new Date().toISOString().slice(0, 10),
+            prescriptionId: targetRxId,
           },
         });
         setComplianceForceOpen(true);
@@ -311,6 +312,7 @@ export function RetailPosTerminal() {
         { method: "upi" as const, amount: Math.round((parseFloat(state.splitPayments.upi) || 0) * 100) },
         { method: "card" as const, amount: Math.round((parseFloat(state.splitPayments.card) || 0) * 100) },
       ].filter((p) => p.amount > 0) : undefined;
+      const splitPaidPaise = paymentsInput ? paymentsInput.reduce((sum, p) => sum + p.amount, 0) : 0;
 
       const res = await ds.createSale({
         customerId: state.customer?.id,
@@ -322,7 +324,7 @@ export function RetailPosTerminal() {
           daysSupply: c.daysSupply,
         })),
         paymentMethod: method === "split" ? "cash" : method,
-        amountPaid: totals.total,
+        amountPaid: method === "split" ? splitPaidPaise : totals.total,
         complianceDetails: {
           doctorId: state.compliance.doctorId || undefined,
           doctorName: state.compliance.doctorName,
@@ -335,6 +337,7 @@ export function RetailPosTerminal() {
           patientAddress: state.compliance.patientAddress,
           prescriptionRef: state.compliance.prescriptionRef,
           prescriptionDate: state.compliance.prescriptionDate,
+          prescriptionId: state.compliance.prescriptionId || undefined,
         },
         medicalRepId: state.compliance.medicalRepId,
         paymentsInput,
