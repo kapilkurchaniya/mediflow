@@ -209,9 +209,14 @@ export async function resumeHeldSale(tx: Tx, ctx: AuthCtx, heldSaleId: string): 
   const revalidatedItems: RevalidatedHeldItem[] = [];
 
   for (const item of payload.items) {
-    const [batch] = await tx
-      .select()
+    const [row] = await tx
+      .select({
+        batch: schema.batches,
+        rxRequired: schema.medicines.rxRequired,
+        schedule: schema.medicines.schedule,
+      })
       .from(schema.batches)
+      .innerJoin(schema.medicines, eq(schema.batches.medicineId, schema.medicines.id))
       .where(
         and(
           eq(schema.batches.id, item.batchId),
@@ -221,11 +226,13 @@ export async function resumeHeldSale(tx: Tx, ctx: AuthCtx, heldSaleId: string): 
       )
       .limit(1);
 
+    const batch = row?.batch;
     const neededBaseUnits = item.packQty * item.unitsPerPack + item.looseQty;
     const availableQty = batch?.qtyOnHand ?? 0;
     const isExpired = !batch || batch.expiryDate <= todayStr || batch.status !== "active";
     const isShortage = !isExpired && availableQty < neededBaseUnits;
-    const priceChanged = Boolean(batch && batch.saleRate !== item.rate);
+    const currentRate = batch && batch.saleRate > 0 ? batch.saleRate : (batch?.mrp ?? item.rate);
+    const priceChanged = Boolean(batch && currentRate !== item.rate);
 
     if (isExpired) hasExpiredBatches = true;
     if (isShortage) hasStockShortage = true;
@@ -237,13 +244,35 @@ export async function resumeHeldSale(tx: Tx, ctx: AuthCtx, heldSaleId: string): 
       isExpired,
       isStockShortage: isShortage,
       priceChanged,
-      currentRate: batch?.saleRate ?? item.rate,
+      currentRate,
+      rxRequired: row?.rxRequired ?? null,
+      schedule: row?.schedule ?? null,
     });
+  }
+
+  let customerRecord: ResumeHeldSaleResult["customer"] = null;
+  if (payload.customerId) {
+    const [cust] = await tx
+      .select({
+        id: schema.customers.id,
+        name: schema.customers.name,
+        phone: schema.customers.phone,
+        loyaltyPoints: schema.customers.loyaltyPoints,
+        creditLimit: schema.customers.creditLimit,
+        defaultDiscountBp: schema.customers.defaultDiscountBp,
+      })
+      .from(schema.customers)
+      .where(and(eq(schema.customers.id, payload.customerId), eq(schema.customers.tenantId, ctx.tenantId)))
+      .limit(1);
+    if (cust) {
+      customerRecord = cust;
+    }
   }
 
   return {
     heldSaleId: sale.id,
     payload,
+    customer: customerRecord,
     revalidation: {
       hasIssues: hasStockShortage || hasExpiredBatches,
       hasStockShortage,
