@@ -25,23 +25,7 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   logClientBoundaryError: "client error telemetry: reports caught React boundary exceptions with PII scrub",
 };
 
-const KNOWN_UNGUARDED: Record<string, string> = {
-  enrichMedicineDetails: "NO AUTH AT ALL: anyone can call the AI provider through it",
-  getGstRateDistribution: "login only",
-  previewGstRerate: "login only",
-  getMedicalReps: "login only",
-  createMedicalRep: "login only",
-  toggleMedicalRepStatus: "login only",
-  getCommissionReport: "login only",
-  getPromiseOrders: "login only",
-  createPromiseOrder: "login only",
-  updatePromiseOrderStatus: "login only",
-  getSchemes: "login only",
-  createScheme: "login only",
-  toggleSchemeStatus: "login only",
-  deleteScheme: "login only",
-  checkItemScheme: "login only",
-};
+const KNOWN_UNGUARDED: Record<string, string> = {};
 
 const GUARD = /requirePermission\(|checkPermission\(|protectedAction\(|assertPermission\(|getAuthCtx\(|can\(ctx/;
 const dir = path.resolve(__dirname, "../../src/app/actions");

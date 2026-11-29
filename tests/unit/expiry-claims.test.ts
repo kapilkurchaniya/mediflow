@@ -268,7 +268,7 @@ describe("Expiry Claim & Quarantine Dump Stock Lifecycle (Task B3.6)", () => {
         select: vi.fn().mockImplementation(() => ({
           from: vi.fn().mockImplementation(() => ({
             where: vi.fn().mockImplementation(() => ({
-              limit: vi.fn().mockResolvedValue([
+              for: vi.fn().mockResolvedValue([
                 {
                   id: "claim-1",
                   claimNo: "DN-EXP/26-27/000001",
@@ -310,6 +310,141 @@ describe("Expiry Claim & Quarantine Dump Stock Lifecycle (Task B3.6)", () => {
       expect(updatedClaimData?.status).toBe("settled");
       expect(updatedClaimData?.settlementType).toBe("credit_note");
       expect(updatedClaimData?.supplierCreditNoteNo).toBe("CN-CIPLA-889");
+    });
+
+    it("rejects re-settlement when claim was already written off (rejected)", async () => {
+      const mockTx = {
+        select: vi.fn().mockImplementation(() => ({
+          from: vi.fn().mockImplementation(() => ({
+            where: vi.fn().mockImplementation(() => ({
+              for: vi.fn().mockResolvedValue([
+                {
+                  id: "claim-rejected",
+                  claimNo: "DN-EXP/26-27/000002",
+                  status: "rejected",
+                  supplierId: "sup-1",
+                  totalPaise: 50000,
+                },
+              ]),
+            })),
+          })),
+        })),
+      } as unknown as Tx;
+
+      await expect(
+        settleSupplierExpiryClaim(mockTx, {
+          tenantId: "tenant-1",
+          storeId: "store-1",
+          claimId: "claim-rejected",
+          settlementType: "credit_note",
+          userId: "user-1",
+        })
+      ).rejects.toThrow("Expiry claim has already been settled or written off");
+    });
+
+    it("computes Sec 17(5)(h) ITC reversal dynamically from actual item medicine GST rates on write-off", async () => {
+      const insertedJournalLines: Record<string, unknown>[][] = [];
+
+      const mockTx = {
+        select: vi.fn().mockImplementation(() => ({
+          from: vi.fn().mockImplementation((table: unknown) => {
+            if (table === schema.expiryClaims) {
+              return {
+                where: vi.fn().mockImplementation(() => ({
+                  for: vi.fn().mockResolvedValue([
+                    {
+                      id: "claim-writeoff",
+                      claimNo: "DN-EXP/26-27/000003",
+                      status: "submitted",
+                      supplierId: "sup-1",
+                      totalPaise: 30000, // ₹300 total (₹100 @ 5% + ₹200 @ 18% = ₹5 + ₹36 = ₹41 tax = 4100 paise)
+                    },
+                  ]),
+                })),
+              };
+            }
+            if (table === schema.expiryClaimItems) {
+              return {
+                innerJoin: vi.fn().mockImplementation(() => ({
+                  where: vi.fn().mockResolvedValue([
+                    { totalPaise: 10000, gstRateBp: 500 },
+                    { totalPaise: 20000, gstRateBp: 1800 },
+                  ]),
+                })),
+              };
+            }
+            if (table === schema.accounts) {
+              return {
+                where: vi.fn().mockResolvedValue([
+                  { id: "acc-purchases", systemKey: "purchases", name: "Purchases" },
+                  { id: "acc-creditors", systemKey: "creditors", name: "Creditors" },
+                  { id: "acc-cgst-in", systemKey: "cgst_input", name: "CGST Input" },
+                  { id: "acc-sgst-in", systemKey: "sgst_input", name: "SGST Input" },
+                  { id: "acc-loss", systemKey: "stock_loss", name: "Stock Shortage & Loss" },
+                ]),
+              };
+            }
+            if (table === schema.accountingPeriods) {
+              return {
+                where: vi.fn().mockImplementation(() => ({
+                  limit: vi.fn().mockResolvedValue([]),
+                })),
+              };
+            }
+            return {
+              where: vi.fn().mockResolvedValue([]),
+            };
+          }),
+        })),
+        insert: vi.fn().mockImplementation((table: unknown) => ({
+          values: vi.fn().mockImplementation((val: unknown) => {
+            if (table === schema.accounts) {
+              return {
+                onConflictDoNothing: vi.fn().mockImplementation(() => ({
+                  returning: vi.fn().mockResolvedValue([{ id: "acc-seeded" }]),
+                })),
+              };
+            }
+            if (table === schema.docSequences) {
+              return {
+                onConflictDoUpdate: vi.fn().mockImplementation(() => ({
+                  returning: vi.fn().mockResolvedValue([{ nextValue: 2 }]),
+                })),
+              };
+            }
+            if (table === schema.journalEntries) {
+              return { returning: vi.fn().mockResolvedValue([{ id: "jv-1" }]) };
+            }
+            if (table === schema.journalLines && Array.isArray(val)) {
+              insertedJournalLines.push(val as Record<string, unknown>[]);
+            }
+            return Promise.resolve();
+          }),
+        })),
+        update: vi.fn().mockImplementation(() => ({
+          set: vi.fn().mockImplementation(() => ({
+            where: vi.fn().mockImplementation(() => ({
+              returning: vi.fn().mockResolvedValue([{ id: "claim-writeoff", status: "rejected" }]),
+            })),
+          })),
+        })),
+        execute: vi.fn().mockResolvedValue({ rows: [{ next_val: 1 }] }),
+      } as unknown as Tx;
+
+      const res = await settleSupplierExpiryClaim(mockTx, {
+        tenantId: "tenant-1",
+        storeId: "store-1",
+        claimId: "claim-writeoff",
+        settlementType: "written_off",
+        userId: "user-1",
+      });
+
+      expect(res.status).toBe("rejected");
+      // Second JV is ITC reversal: 10000*5% + 20000*18% = 500 + 3600 = 4100 paise (2050 CGST + 2050 SGST)
+      const itcLines = insertedJournalLines[1]!;
+      expect(itcLines).toBeDefined();
+      const totalItcCredit = itcLines.reduce((sum, l) => sum + Number(l.credit ?? 0), 0);
+      expect(totalItcCredit).toBe(4100);
     });
   });
 });
