@@ -154,15 +154,20 @@ function NewPurchaseForm() {
                   qty: Math.max(1, i.qty - i.receivedQty),
                   freeQty: i.freeQty,
                   rate: i.rate,
-                  mrp: Math.round(i.rate * 1.3),
-                  saleRate: Math.round(i.rate * 1.2),
+                  mrp: i.mrp > 0 ? i.mrp : Math.round(i.rate * 1.3),
+                  saleRate:
+                    i.salePrice > 0
+                      ? i.salePrice
+                      : i.mrp > 0
+                        ? i.mrp
+                        : Math.round(i.rate * 1.2),
                   discountBp: 0,
                   tradeDiscountBp: 0,
                   cashDiscountBp: 0,
-                  unitsPerPack: 1,
-                  packUnit: "strip",
-                  looseUnit: "tablet",
-                  gstRateBp: DEFAULT_GST_RATE_BP,
+                  unitsPerPack: Math.max(1, i.unitsPerPack || 1),
+                  packUnit: i.packUnit || "strip",
+                  looseUnit: i.looseUnit || "tablet",
+                  gstRateBp: (i.gstRateBp ?? DEFAULT_GST_RATE_BP) as GstRateBp,
                 }))
               );
             }
@@ -598,7 +603,7 @@ function NewPurchaseForm() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={item.rate ? (item.rate / 100).toFixed(2) : ""}
+                            value={item.rate ? item.rate / 100 : ""}
                             onChange={(e) =>
                               updateItem(index, "rate", Math.round(parseFloat(e.target.value) * 100) || 0)
                             }
@@ -656,10 +661,14 @@ function NewPurchaseForm() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={item.mrp ? (item.mrp / 100).toFixed(2) : ""}
-                            onChange={(e) =>
-                              updateItem(index, "mrp", Math.round(parseFloat(e.target.value) * 100) || 0)
-                            }
+                            value={item.mrp ? item.mrp / 100 : ""}
+                            onChange={(e) => {
+                              const nextMrp = Math.round(parseFloat(e.target.value) * 100) || 0;
+                              updateItem(index, "mrp", nextMrp);
+                              if (!item.saleRate || item.saleRate === item.mrp) {
+                                updateItem(index, "saleRate", nextMrp);
+                              }
+                            }}
                             className="input !h-8.5 text-right num text-[12.5px]"
                             placeholder="0.00"
                           />

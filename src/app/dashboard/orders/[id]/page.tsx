@@ -1,5 +1,6 @@
 import { PageHeader } from "@/app/components/ui";
 import { getOrderById } from "@/app/actions/external-orders";
+import { requirePagePermission } from "@/server/rbac";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import {
@@ -29,6 +30,7 @@ export default async function OrderDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requirePagePermission("sale.view");
   const { id } = await params;
   const order = await getOrderById(id);
 

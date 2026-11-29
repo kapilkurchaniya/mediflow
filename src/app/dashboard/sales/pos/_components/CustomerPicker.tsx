@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect, type FormEvent } from "react";
-import { User, Plus, X, Sparkles, CreditCard, Phone, Loader2 } from "lucide-react";
+import { User, Plus, X, Sparkles, CreditCard, Phone, Loader2, Pencil } from "lucide-react";
 import { formatINR } from "@/lib/format";
 import type { CustomerRow, PosDataSource } from "../_data/posData";
 import Link from "next/link";
 import { getCustomerPendingDueAction } from "@/app/actions/customer-credit";
+import { updateCustomerCreditLimitAction } from "@/app/actions/customers";
+import { DEFAULT_CUSTOMER_CREDIT_LIMIT_RUPEES } from "@/lib/customers/credit-defaults";
 import type { SelectedCustomer } from "../_state/types";
 
 interface CustomerPickerProps {
@@ -27,9 +29,14 @@ export function CustomerPicker({
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newCreditLimit, setNewCreditLimit] = useState(String(DEFAULT_CUSTOMER_CREDIT_LIMIT_RUPEES));
   const [consentReminders, setConsentReminders] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [editingLimit, setEditingLimit] = useState(false);
+  const [limitDraftRs, setLimitDraftRs] = useState("");
+  const [limitSaving, setLimitSaving] = useState(false);
+  const [limitError, setLimitError] = useState<string | null>(null);
 
   // Load customer list when dropdown opens or query changes
   useEffect(() => {
@@ -78,7 +85,20 @@ export function CustomerPicker({
     setIsSaving(true);
     setErrorMsg("");
     try {
-      const res = await dataSource.createQuickCustomer(newName.trim(), newPhone.trim() || undefined, consentReminders);
+      const parsedLimit =
+        newCreditLimit.trim() === ""
+          ? DEFAULT_CUSTOMER_CREDIT_LIMIT_RUPEES
+          : Number(newCreditLimit.trim());
+      if (!Number.isFinite(parsedLimit) || parsedLimit < 0) {
+        setErrorMsg("Enter a valid credit limit (₹0 or above)");
+        return;
+      }
+      const res = await dataSource.createQuickCustomer(
+        newName.trim(),
+        newPhone.trim() || undefined,
+        consentReminders,
+        parsedLimit,
+      );
       if (res.error) {
         setErrorMsg(res.error);
         return;
@@ -94,6 +114,7 @@ export function CustomerPicker({
         setIsQuickAddOpen(false);
         setNewName("");
         setNewPhone("");
+        setNewCreditLimit(String(DEFAULT_CUSTOMER_CREDIT_LIMIT_RUPEES));
         setConsentReminders(true);
       }
     } finally {
@@ -147,47 +168,126 @@ export function CustomerPicker({
       </div>
 
       {customer ? (
-        <div className="bg-brand-50/60 border border-brand-200 rounded-xl p-2.5 flex items-center justify-between">
-          <div>
-            <div className="font-bold text-ink-900 text-xs flex items-center gap-1.5">
-              <span>{customer.name}</span>
-              {customer.phone && (
-                <span className="text-ink-500 font-mono text-[11px]">({customer.phone})</span>
-              )}
-            </div>
-            <div className="flex items-center flex-wrap gap-2 mt-1">
-              {customer.redeemablePoints !== undefined && customer.redeemablePoints > 0 ? (
-                <span className="badge badge-brand !text-[10px] flex items-center gap-0.5 font-bold">
-                  <Sparkles className="w-2.5 h-2.5 text-amber-500" />
-                  {customer.redeemablePoints} Pts ({formatINR(customer.redeemableValuePaise ?? 0)})
+        <div className="bg-brand-50/60 border border-brand-200 rounded-xl p-2.5 space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="font-bold text-ink-900 text-xs flex items-center gap-1.5">
+                <span>{customer.name}</span>
+                {customer.phone && (
+                  <span className="text-ink-500 font-mono text-[11px]">({customer.phone})</span>
+                )}
+              </div>
+              <div className="flex items-center flex-wrap gap-2 mt-1">
+                {customer.redeemablePoints !== undefined && customer.redeemablePoints > 0 ? (
+                  <span className="badge badge-brand !text-[10px] flex items-center gap-0.5 font-bold">
+                    <Sparkles className="w-2.5 h-2.5 text-amber-500" />
+                    {customer.redeemablePoints} Pts ({formatINR(customer.redeemableValuePaise ?? 0)})
+                  </span>
+                ) : (
+                  <span className="text-[10.5px] text-ink-400">0 reward points</span>
+                )}
+                <span className="text-[10.5px] text-ink-600 font-mono">
+                  Limit: {formatINR(customer.creditLimit ?? 0)}
                 </span>
-              ) : (
-                <span className="text-[10.5px] text-ink-400">0 reward points</span>
-              )}
-              {customer.creditLimit !== undefined && customer.creditLimit !== null && (
-                <span className="text-[10.5px] text-ink-500 font-mono">
-                  Limit: {formatINR(customer.creditLimit)}
-                </span>
-              )}
-              {activePendingDue && activePendingDue.pendingDuePaise > 0 && (
-                <Link
-                  href="/dashboard/customers/credit"
-                  className="badge !bg-amber-50 !text-amber-800 !border !border-amber-300 !text-[10px] font-bold hover:!bg-amber-100"
-                  title={`${activePendingDue.openBills} open credit bill(s) — click to open Udhaar Khata`}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLimitDraftRs(
+                      customer.creditLimit && customer.creditLimit > 0
+                        ? String(customer.creditLimit / 100)
+                        : "500",
+                    );
+                    setLimitError(null);
+                    setEditingLimit((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-brand-700 hover:text-brand-900 underline"
+                  title="Edit customer credit limit"
                 >
-                  Udhaar: {formatINR(activePendingDue.pendingDuePaise)}
-                </Link>
-              )}
+                  <Pencil className="w-2.5 h-2.5" /> Edit Limit
+                </button>
+                {activePendingDue && activePendingDue.pendingDuePaise > 0 && (
+                  <Link
+                    href="/dashboard/customers/credit"
+                    className="badge !bg-amber-50 !text-amber-800 !border !border-amber-300 !text-[10px] font-bold hover:!bg-amber-100"
+                    title={`${activePendingDue.openBills} open credit bill(s) — click to open Udhaar Khata`}
+                  >
+                    Udhaar: {formatINR(activePendingDue.pendingDuePaise)}
+                  </Link>
+                )}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingLimit(false);
+                onSelectCustomer(null);
+              }}
+              className="btn btn-ghost btn-icon !h-6 !w-6 text-ink-400 hover:text-ink-700 shrink-0"
+              title="Remove customer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onSelectCustomer(null)}
-            className="btn btn-ghost btn-icon !h-6 !w-6 text-ink-400 hover:text-ink-700"
-            title="Remove customer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          {editingLimit && (
+            <div className="pt-1.5 border-t border-brand-200/70 space-y-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-ink-600">Limit (₹):</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={limitDraftRs}
+                  onChange={(e) => setLimitDraftRs(e.target.value)}
+                  className="input !py-0.5 !px-2 text-xs font-mono w-24"
+                  aria-label="Customer credit limit in rupees"
+                />
+                <button
+                  type="button"
+                  disabled={limitSaving}
+                  onClick={async () => {
+                    const parsed = Number(limitDraftRs);
+                    if (!Number.isFinite(parsed) || parsed < 0) {
+                      setLimitError("Enter ₹0 or higher");
+                      return;
+                    }
+                    setLimitSaving(true);
+                    setLimitError(null);
+                    try {
+                      const res = await updateCustomerCreditLimitAction(customer.id, parsed);
+                      if (res.error) {
+                        setLimitError(res.error);
+                        return;
+                      }
+                      const nextLimit = res.creditLimit ?? Math.round(parsed * 100);
+                      onSelectCustomer({ ...customer, creditLimit: nextLimit });
+                      setCustomersList((prev) =>
+                        prev.map((row) =>
+                          row.id === customer.id ? { ...row, creditLimit: nextLimit } : row,
+                        ),
+                      );
+                      setEditingLimit(false);
+                    } finally {
+                      setLimitSaving(false);
+                    }
+                  }}
+                  className="btn btn-primary btn-xs"
+                >
+                  {limitSaving ? "Saving…" : "Save"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingLimit(false);
+                    setLimitError(null);
+                  }}
+                  className="btn btn-ghost btn-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+              {limitError && <p className="text-[10.5px] text-rose-700 font-medium">{limitError}</p>}
+            </div>
+          )}
         </div>
       ) : (
         <div className="relative">
@@ -273,6 +373,34 @@ export function CustomerPicker({
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="10-digit mobile number"
                   className="input !py-1.5 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-semibold text-ink-600">
+                    Credit / Udhaar Limit (₹)
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[0, 500, 2000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setNewCreditLimit(String(amt))}
+                        className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-ink-200 text-ink-600 hover:bg-brand-50"
+                      >
+                        ₹{amt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={newCreditLimit}
+                  onChange={(e) => setNewCreditLimit(e.target.value)}
+                  placeholder="500"
+                  className="input !py-1.5 text-xs font-mono mt-0.5"
                 />
               </div>
               <div className="pt-1">
