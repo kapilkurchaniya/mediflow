@@ -111,7 +111,7 @@ export async function getLiveOwnerPulseAction() {
   const allowAllStores = can(ctx, "report.all_stores");
   const storeConditions = [eq(schema.stores.tenantId, ctx.tenantId), eq(schema.stores.isActive, true)];
   if (!allowAllStores) {
-    if (ctx.allowedStoreIds && ctx.allowedStoreIds.length > 0) {
+    if (Array.isArray(ctx.allowedStoreIds) && ctx.allowedStoreIds.length > 0) {
       storeConditions.push(inArray(schema.stores.id, ctx.allowedStoreIds));
     } else {
       storeConditions.push(eq(schema.stores.id, ctx.storeId));
