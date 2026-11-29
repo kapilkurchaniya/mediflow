@@ -114,7 +114,7 @@ export function UdhaarClient({ initial }: { initial: DashboardData }) {
       const res = await recordReceipt({
         customerId: history.customer.id,
         method,
-        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
         note: note.trim() || label,
         bills,
       });
