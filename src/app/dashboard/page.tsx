@@ -25,9 +25,15 @@ import { getAllStoreLicenseAlerts } from "@/server/domain/compliance/license-tra
 export const metadata = { title: "Overview" };
 
 function greeting() {
-  const h = new Date().getHours();
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
+  const istHour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      hour12: false,
+    }).format(new Date()),
+  );
+  if (istHour < 12) return "Good morning";
+  if (istHour < 17) return "Good afternoon";
   return "Good evening";
 }
 
@@ -73,10 +79,18 @@ export default async function DashboardPage({
     (a) => a.urgency === "critical" || a.urgency === "urgent"
   );
 
+  const eyebrowDate = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+
   return (
     <div className="page space-y-6">
       <PageHeader
-        eyebrow={format(new Date(), "EEEE, d MMMM yyyy")}
+        eyebrow={eyebrowDate}
         title={`${greeting()}, ${firstName}`}
         description={isWarehouse ? "Here’s what’s happening at your warehouse." : "Here’s what’s happening at your store."}
         actions={
@@ -160,10 +174,10 @@ export default async function DashboardPage({
           value={formatNumber(stats.lowStockCount)}
           icon={PackageOpen}
           tone={stats.lowStockCount > 0 ? "warning" : "neutral"}
-          href="/dashboard/inventory/batches"
+          href="/dashboard/purchases/reorder"
           footnote={
             <span className="inline-flex items-center gap-1 group-hover:text-ink-700">
-              At or below reorder level <ArrowUpRight className="h-3 w-3" />
+              View smart reorder suggestions <ArrowUpRight className="h-3 w-3" />
             </span>
           }
         />
@@ -255,7 +269,7 @@ export default async function DashboardPage({
             <ul className="divide-y divide-ink-100">
               <li>
                 <Link
-                  href="/dashboard/inventory/batches"
+                  href="/dashboard/purchases/reorder"
                   className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-ink-50/70"
                 >
                   <span className="h-2 w-2 rounded-full bg-amber-500" />

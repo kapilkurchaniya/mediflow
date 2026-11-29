@@ -1,7 +1,7 @@
 "use server";
 
 import { generateAICompletion, searchTavily } from "@/server/ai";
-import { getCurrentSession } from "@/server/auth";
+import { requirePermission } from "@/server/rbac";
 import { parsePackaging, type LooseUnit, type PackUnit } from "@/lib/packaging";
 import { normalizeDrugSchedule, scheduleRequiresRx, type DrugSchedule } from "@/lib/schedule";
 import { DEFAULT_GST_RATE_BP, isValidGstRateBp } from "@/lib/regulatory";
@@ -61,8 +61,7 @@ const PHARMA_MASTER_DICT: MasterDictEntry[] = [
 ];
 
 export async function enrichMedicineDetails(req: EnrichMedicineRequest): Promise<EnrichMedicineResponse | null> {
-  const { session } = await getCurrentSession();
-  if (!session?.tenantId) throw new Error("Unauthorized");
+  await requirePermission("medicine.manage");
 
   const lower = (req.medicineName || "").toLowerCase();
 
