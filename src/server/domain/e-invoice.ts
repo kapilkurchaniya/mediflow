@@ -53,6 +53,33 @@ export function formatGstDate(dateStr?: string | null): string | undefined {
   return dateStr;
 }
 
+function extractBuyerAddressDetails(
+  rawAddress: string | null | undefined,
+  fallbackLocation: string,
+  fallbackPincode: string
+): { address: string; location: string; pincode: string } {
+  const clean = rawAddress?.trim();
+  if (!clean) {
+    return {
+      address: "Address Not Provided",
+      location: fallbackLocation,
+      pincode: fallbackPincode,
+    };
+  }
+  const pinMatch = clean.match(/\b([1-9]\d{5})\b/);
+  const pincode = pinMatch ? pinMatch[1]! : fallbackPincode;
+  const parts = clean
+    .split(",")
+    .map((p) => p.replace(/\b[1-9]\d{5}\b/g, "").replace(/[-–]\s*$/, "").trim())
+    .filter(Boolean);
+  const location = parts.length > 0 ? parts[parts.length - 1]! : fallbackLocation;
+  return {
+    address: clean,
+    location,
+    pincode,
+  };
+}
+
 /**
  * Builds NIC-compliant E-Invoice JSON payload from a Sale & Store record.
  */
@@ -101,11 +128,57 @@ export async function buildEInvoicePayload(
     .from(schema.tenants)
     .where(eq(schema.tenants.id, params.tenantId));
 
-  const sellerGstin = (store?.gstin || tenant?.gstin || "27AAPCS1234F1Z5").trim().toUpperCase();
-  const sellerStateCode = (store?.stateCode || tenant?.stateCode || "27").padStart(2, "0");
+  const rawSellerGstin = (store?.gstin || tenant?.gstin || "").trim().toUpperCase();
+  if (!rawSellerGstin) {
+    throw new Error(
+      "Store or Tenant GSTIN is not configured. Please update GSTIN in Store Settings before generating an E-Invoice."
+    );
+  }
+  const sellerGstin = rawSellerGstin;
+  const sellerStateCode = (store?.stateCode || tenant?.stateCode || sellerGstin.slice(0, 2) || "27").padStart(2, "0");
 
   const buyerGstin = doc.partyGstin.trim().toUpperCase();
   const buyerStateCode = (doc.partyStateCode || buyerGstin.slice(0, 2)).padStart(2, "0");
+
+  // Resolve real buyer address / location / pincode from customer record when available
+  let buyerCustomer: { name: string | null; address: string | null } | null = null;
+  try {
+    if (doc.refId && doc.refType === "sale") {
+      const rows = await db
+        .select({
+          name: schema.customers.name,
+          address: schema.customers.address,
+        })
+        .from(schema.sales)
+        .innerJoin(schema.customers, eq(schema.sales.customerId, schema.customers.id))
+        .where(and(eq(schema.sales.id, doc.refId), eq(schema.sales.tenantId, params.tenantId)))
+        .limit(1);
+      if (Array.isArray(rows) && rows[0]) {
+        buyerCustomer = rows[0];
+      }
+    }
+    if (!buyerCustomer) {
+      const byGstin = await db
+        .select({
+          name: schema.customers.name,
+          address: schema.customers.address,
+        })
+        .from(schema.customers)
+        .where(and(eq(schema.customers.tenantId, params.tenantId), eq(schema.customers.gstin, buyerGstin)))
+        .limit(1);
+      if (Array.isArray(byGstin) && byGstin[0]) {
+        buyerCustomer = byGstin[0];
+      }
+    }
+  } catch {
+    buyerCustomer = null;
+  }
+
+  const parsedBuyerAddress = extractBuyerAddressDetails(
+    buyerCustomer?.address,
+    store?.city || "India",
+    store?.pincode || "400001"
+  );
 
   // Fetch sale items if linked
   let itemsPayload: EInvoiceItemPayload[] = [];
@@ -226,10 +299,10 @@ export async function buildEInvoicePayload(
     },
     buyerDetails: {
       gstin: buyerGstin,
-      legalName: doc.partyName || "Purchaser Enterprise",
-      address: "Commercial Office Park",
-      location: "Industrial Area",
-      pincode: "400050",
+      legalName: doc.partyName || buyerCustomer?.name || "Purchaser Enterprise",
+      address: parsedBuyerAddress.address,
+      location: parsedBuyerAddress.location,
+      pincode: parsedBuyerAddress.pincode,
       stateCode: buyerStateCode,
       placeOfSupply: buyerStateCode,
     },
@@ -640,14 +713,16 @@ export async function cancelEWayBillForDocument(
 
   const result = await provider.cancelEWayBill(doc.eWayBillNo, cancelReasonText);
 
+  // Cancelling an E-Way Bill revokes transport movement credentials only —
+  // never mark the underlying GST invoice itself as cancelled so valid B2B sales stay in GSTR-1.
   const [updatedDoc] = await db
     .update(schema.gstDocuments)
     .set({
-      status: "cancelled",
-      cancelledReason: params.reasonCode,
-      cancelledRemarks: params.remarks?.trim() || null,
+      eWayBillNo: null,
+      eWayBillDate: null,
+      eWayBillValidTill: null,
     })
-    .where(eq(schema.gstDocuments.id, params.gstDocumentId))
+    .where(and(eq(schema.gstDocuments.id, params.gstDocumentId), eq(schema.gstDocuments.tenantId, params.tenantId)))
     .returning();
 
   // If this was linked to a stock transfer, update the transfer notes

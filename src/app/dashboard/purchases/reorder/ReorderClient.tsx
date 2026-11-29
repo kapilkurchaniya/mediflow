@@ -90,16 +90,26 @@ export function ReorderClient({
     });
   };
 
+  const displayedGroups = useMemo(() => {
+    if (!onlyBelowMin) return report.suppliers;
+    return report.suppliers
+      .map((g) => ({
+        ...g,
+        items: g.items.filter((i) => i.reorderLevel > 0 && i.onHand <= i.reorderLevel),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [report.suppliers, onlyBelowMin]);
+
   const liveTotalCostPaise = useMemo(() => {
     let sum = 0;
-    for (const g of report.suppliers) {
+    for (const g of displayedGroups) {
       for (const item of g.items) {
         const packs = packQtyOverrides[item.medicineId] ?? item.suggestedPacks;
         sum += packs * item.lastPurchaseRatePaise;
       }
     }
     return sum;
-  }, [report.suppliers, packQtyOverrides]);
+  }, [displayedGroups, packQtyOverrides]);
 
   const handleCreatePo = (groupKey: string, overrideTargetSupplierId?: string) => {
     const targetSupplierId = overrideTargetSupplierId || groupKey;
@@ -108,7 +118,7 @@ export function ReorderClient({
       return;
     }
 
-    const group = report.suppliers.find((s) => s.supplierId === groupKey);
+    const group = displayedGroups.find((s) => s.supplierId === groupKey);
     if (!group || group.items.length === 0) return;
 
     setCreatingPoSupplierId(groupKey);
@@ -339,15 +349,6 @@ export function ReorderClient({
 
       {/* Supplier Groups */}
       {(() => {
-        const displayedGroups = onlyBelowMin
-          ? report.suppliers
-              .map((g) => ({
-                ...g,
-                items: g.items.filter((i) => i.reorderLevel > 0 && i.onHand <= i.reorderLevel),
-              }))
-              .filter((g) => g.items.length > 0)
-          : report.suppliers;
-
         if (displayedGroups.length === 0) {
           return (
         <div className="card bg-white p-12 text-center rounded-xl border border-ink-100 shadow-sm">
@@ -393,7 +394,7 @@ export function ReorderClient({
                         )}
                       </div>
                       <div className="text-xs text-ink-500">
-                        {group.totalSuggestedItems} {group.totalSuggestedItems === 1 ? "medicine" : "medicines"} to order · Estimated:{" "}
+                        {group.items.length} {group.items.length === 1 ? "medicine" : "medicines"} to order · Estimated:{" "}
                         <span className="font-semibold text-ink-900">{formatINR(groupLiveTotal)}</span>
                       </div>
                     </div>
@@ -407,7 +408,7 @@ export function ReorderClient({
                       className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-sm"
                     >
                       <ShoppingCart className="h-3.5 w-3.5" />
-                      {isSubmitting ? "Generating Draft PO..." : `Create Draft PO (${group.totalSuggestedItems})`}
+                      {isSubmitting ? "Generating Draft PO..." : `Create Draft PO (${group.items.length})`}
                     </button>
                   ) : report.activeSuppliers.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-2">
@@ -431,7 +432,7 @@ export function ReorderClient({
                         className="btn btn-primary btn-sm flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                       >
                         <ShoppingCart className="h-3.5 w-3.5" />
-                        {isSubmitting ? "Generating..." : `Create Draft PO (${group.totalSuggestedItems})`}
+                        {isSubmitting ? "Generating..." : `Create Draft PO (${group.items.length})`}
                       </button>
                     </div>
                   ) : (

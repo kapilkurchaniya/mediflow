@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   Plus,
@@ -15,7 +16,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { triggerDueRemindersBatch, cancelReminder, createManualReminder } from "@/app/actions/reminders";
+import { triggerDueRemindersBatch, cancelReminder, createManualReminder, getReminders } from "@/app/actions/reminders";
 import clsx from "clsx";
 
 interface ReminderItem {
@@ -39,6 +40,7 @@ export function RemindersClient({
   initialReminders: ReminderItem[];
   medicines: { id: string; name: string }[];
 }) {
+  const router = useRouter();
   const [reminders, setReminders] = useState(initialReminders);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -62,8 +64,9 @@ export function RemindersClient({
     return true;
   });
 
+  const todayIst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const dueCount = reminders.filter(
-    (r) => r.status === "pending" && r.scheduledDate <= new Date().toISOString().split("T")[0]
+    (r) => r.status === "pending" && r.scheduledDate <= todayIst
   ).length;
 
   const handleProcessDue = async () => {
@@ -75,15 +78,13 @@ export function RemindersClient({
       setBatchResult(`Error: ${res.error}`);
     } else if ("sent" in res && "total" in res && "failed" in res) {
       setBatchResult(`Processed ${res.total} reminders: ${res.sent} sent successfully, ${res.failed} failed.`);
-      // Refresh local list
-      setReminders((prev) =>
-        prev.map((r) => {
-          if (r.status === "pending" && r.scheduledDate <= new Date().toISOString().split("T")[0]) {
-            return { ...r, status: "sent", sentAt: new Date() };
-          }
-          return r;
-        })
-      );
+      try {
+        const refreshed = await getReminders();
+        setReminders(refreshed);
+      } catch {
+        // Ignore transient refresh failure; router.refresh will sync RSC
+      }
+      router.refresh();
     }
     setIsProcessing(false);
   };
@@ -91,8 +92,13 @@ export function RemindersClient({
   const handleCancel = async (id: string) => {
     if (!confirm("Are you sure you want to cancel this scheduled reminder?")) return;
     const res = await cancelReminder(id);
+    if ("error" in res && res.error) {
+      setBatchResult(`Error: ${res.error}`);
+      return;
+    }
     if (res.success) {
       setReminders((prev) => prev.map((r) => (r.id === id ? { ...r, status: "cancelled" } : r)));
+      router.refresh();
     }
   };
 
