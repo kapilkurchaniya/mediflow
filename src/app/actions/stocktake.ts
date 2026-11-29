@@ -35,15 +35,22 @@ export async function getStockAuditSessionAction(sessionId: string) {
     tenantId: ctx.tenantId,
     sessionId,
     isBlindStaffView: !isOwnerOrManager,
+    canViewCost: ctx.permissions.has("cost.view"),
   });
 }
 
 export async function getPrintCountSheetAction(sessionId: string, mode?: "blind" | "manager") {
   const ctx = await requirePermission("inventory.view");
+  const canViewManagerSheet =
+    ctx.permissions.has("inventory.adjust") ||
+    ctx.permissions.has("report.all_stores");
+  const effectiveMode = canViewManagerSheet ? (mode ?? "blind") : "blind";
+
   return getPrintCountSheetData(db, {
     tenantId: ctx.tenantId,
     sessionId,
-    mode: mode ?? "blind",
+    mode: effectiveMode,
+    canViewCost: ctx.permissions.has("cost.view"),
   });
 }
 

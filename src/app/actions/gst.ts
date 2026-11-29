@@ -61,7 +61,11 @@ export async function getGstDashboard(params?: { month?: number; year?: number; 
     const storeIds = matchingStores.map((s) => s.id);
     if (storeIds.length > 0) {
       baseConditions.push(inArray(schema.gstDocuments.storeId, storeIds));
+    } else {
+      baseConditions.push(eq(schema.gstDocuments.storeId, ctx.storeId));
     }
+  } else {
+    baseConditions.push(eq(schema.gstDocuments.storeId, ctx.storeId));
   }
 
   const [gstr1, gstr2, recon, eInvoicesPending, activeEwb, recentDocs] = await Promise.all([
@@ -618,7 +622,13 @@ export async function downloadGstr1JsonAction(month: number, year: number, selec
     .from(schema.stores)
     .where(eq(schema.stores.id, ctx.storeId));
 
-  const gstin = selectedGstin?.trim() || store?.gstin || tenant?.gstin || "27AAPCS1234F1Z5";
+  const gstin = (selectedGstin?.trim() || store?.gstin || tenant?.gstin || "").trim().toUpperCase();
+  if (!gstin) {
+    return {
+      success: false,
+      error: "Store or Tenant GSTIN is not configured. Please update GSTIN in Settings before exporting GSTR-1 JSON.",
+    };
+  }
 
   const gstr1 = await buildGstr1Data(db, {
     tenantId: ctx.tenantId,
@@ -695,7 +705,7 @@ async function syncPendingGstDocuments(tenantId: string, storeId: string) {
  * Returns current count of catalog medicines by GST rate (B1.6).
  */
 export async function getGstRateDistribution() {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("gst.view");
 
   const rows = await db
     .select({
@@ -705,7 +715,7 @@ export async function getGstRateDistribution() {
     .from(schema.medicines)
     .where(
       and(
-        eq(schema.medicines.tenantId, session.tenantId),
+        eq(schema.medicines.tenantId, ctx.tenantId),
         eq(schema.medicines.isActive, true)
       )
     )
@@ -722,10 +732,10 @@ export async function previewGstRerate(params: {
   fromRateBp: number;
   hsnPrefix?: string;
 }) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("gst.view");
 
   const conditions = [
-    eq(schema.medicines.tenantId, session.tenantId),
+    eq(schema.medicines.tenantId, ctx.tenantId),
     eq(schema.medicines.gstRateBp, params.fromRateBp),
     eq(schema.medicines.isActive, true),
   ];
@@ -785,6 +795,7 @@ export async function bulkUpdateGstRates(params: {
       const conditions = [
         eq(schema.medicines.tenantId, ctx.tenantId),
         eq(schema.medicines.gstRateBp, params.fromRateBp),
+        eq(schema.medicines.isActive, true),
       ];
 
       if (params.hsnPrefix && params.hsnPrefix.trim().length > 0) {
