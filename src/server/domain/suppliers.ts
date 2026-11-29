@@ -1,5 +1,5 @@
 import { schema, type Tx, type DbOrTx } from "@/server/db";
-import { eq, and, desc, sql, gte, lte } from "drizzle-orm";
+import { eq, and, desc, sql, gte, lte, inArray, or } from "drizzle-orm";
 import { DomainError } from "@/server/errors";
 import { writeAudit } from "@/server/audit";
 import { nextDocNumber } from "@/server/domain/sequence";
@@ -23,7 +23,7 @@ export type RecordSupplierPaymentInput = z.infer<typeof RecordSupplierPaymentSch
 export interface SupplierLedgerEntry {
   id: string;
   date: string;
-  type: "opening" | "purchase" | "purchase_return" | "payment";
+  type: "opening" | "purchase" | "purchase_return" | "payment" | "expiry_claim";
   voucherNo: string;
   referenceNo: string | null;
   description: string;
@@ -107,11 +107,17 @@ export async function getSupplierLedger(
     .where(and(...purchaseConditions))
     .orderBy(schema.purchases.invoiceDate);
 
-  // 2. Fetch Debit Notes / Purchase Returns
+  // 2. Fetch Debit Notes / Purchase Returns (date-filtered when requested)
   const returnConditions = [
     eq(schema.purchaseReturns.tenantId, tenantId),
     eq(schema.purchaseReturns.supplierId, supplierId),
   ];
+  if (options?.startDate) {
+    returnConditions.push(gte(schema.purchaseReturns.createdAt, new Date(`${options.startDate}T00:00:00+05:30`)));
+  }
+  if (options?.endDate) {
+    returnConditions.push(lte(schema.purchaseReturns.createdAt, new Date(`${options.endDate}T23:59:59.999+05:30`)));
+  }
 
   const returns = await dbOrTx
     .select({
@@ -125,6 +131,38 @@ export async function getSupplierLedger(
     .from(schema.purchaseReturns)
     .where(and(...returnConditions))
     .orderBy(schema.purchaseReturns.createdAt);
+
+  // 2b. Fetch Supplier Expiry Claims (debit notes submitted or settled via credit note)
+  const claimConditions = [
+    eq(schema.expiryClaims.tenantId, tenantId),
+    eq(schema.expiryClaims.supplierId, supplierId),
+    or(
+      eq(schema.expiryClaims.status, "submitted"),
+      and(
+        eq(schema.expiryClaims.status, "settled"),
+        eq(schema.expiryClaims.settlementType, "credit_note")
+      )
+    )!,
+  ];
+  if (options?.startDate) {
+    claimConditions.push(gte(schema.expiryClaims.createdAt, new Date(`${options.startDate}T00:00:00+05:30`)));
+  }
+  if (options?.endDate) {
+    claimConditions.push(lte(schema.expiryClaims.createdAt, new Date(`${options.endDate}T23:59:59.999+05:30`)));
+  }
+
+  const expiryClaims = await dbOrTx
+    .select({
+      id: schema.expiryClaims.id,
+      claimNo: schema.expiryClaims.claimNo,
+      status: schema.expiryClaims.status,
+      totalPaise: schema.expiryClaims.totalPaise,
+      supplierCreditNoteNo: schema.expiryClaims.supplierCreditNoteNo,
+      createdAt: schema.expiryClaims.createdAt,
+    })
+    .from(schema.expiryClaims)
+    .where(and(...claimConditions))
+    .orderBy(schema.expiryClaims.createdAt);
 
   // 3. Fetch Payments
   const paymentConditions = [
@@ -160,7 +198,7 @@ export async function getSupplierLedger(
     id: string;
     timestamp: number;
     date: string;
-    type: "opening" | "purchase" | "purchase_return" | "payment";
+    type: "opening" | "purchase" | "purchase_return" | "payment" | "expiry_claim";
     voucherNo: string;
     referenceNo: string | null;
     description: string;
@@ -203,7 +241,9 @@ export async function getSupplierLedger(
 
   // Returns / Debit notes (Debit = decreases payable)
   for (const r of returns) {
-    const returnDate = r.createdAt ? new Date(r.createdAt).toISOString().split("T")[0]! : new Date().toISOString().split("T")[0]!;
+    const returnDate = r.createdAt
+      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(r.createdAt))
+      : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
     rawItems.push({
       id: r.id,
       timestamp: r.createdAt ? new Date(r.createdAt).getTime() : Date.now(),
@@ -213,6 +253,26 @@ export async function getSupplierLedger(
       referenceNo: null,
       description: `Debit Note (${r.reason})`,
       debit: r.totalAmount ?? 0,
+      credit: 0,
+    });
+  }
+
+  // Expiry claims (Debit = reduces supplier payable)
+  for (const c of expiryClaims) {
+    const claimDate = c.createdAt
+      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(c.createdAt))
+      : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+    rawItems.push({
+      id: c.id,
+      timestamp: c.createdAt ? new Date(c.createdAt).getTime() : Date.now(),
+      date: claimDate,
+      type: "expiry_claim",
+      voucherNo: c.claimNo,
+      referenceNo: c.supplierCreditNoteNo,
+      description: c.supplierCreditNoteNo
+        ? `Expiry Claim Settled (CN #${c.supplierCreditNoteNo})`
+        : "Expiry Claim Debit Note",
+      debit: c.totalPaise ?? 0,
       credit: 0,
     });
   }
@@ -244,7 +304,7 @@ export async function getSupplierLedger(
   const entries: SupplierLedgerEntry[] = rawItems.map((item) => {
     running += item.credit - item.debit;
     if (item.type === "purchase") totalPurchases += item.credit;
-    if (item.type === "purchase_return") totalReturns += item.debit;
+    if (item.type === "purchase_return" || item.type === "expiry_claim") totalReturns += item.debit;
     if (item.type === "payment") totalPayments += item.debit;
 
     return {
@@ -315,15 +375,45 @@ export async function getOpenSupplierInvoices(
     )
     .orderBy(desc(schema.purchases.invoiceDate));
 
-  return purchases.map((p) => {
-    const total = p.totalAmount ?? 0;
-    const returned = p.returnedAmount ?? 0;
-    const netBill = Math.max(0, total - returned);
-    return {
-      ...p,
-      netBillAmount: netBill,
-    };
-  });
+  if (purchases.length === 0) {
+    return [];
+  }
+
+  const purchaseIds = purchases.map((p) => p.id);
+  const allocationRows = await dbOrTx
+    .select({
+      refId: schema.paymentAllocations.refId,
+      paidAmount: sql<number>`COALESCE(SUM(${schema.paymentAllocations.amount}), 0)::int`,
+    })
+    .from(schema.paymentAllocations)
+    .where(
+      and(
+        eq(schema.paymentAllocations.tenantId, tenantId),
+        eq(schema.paymentAllocations.refType, "purchase"),
+        inArray(schema.paymentAllocations.refId, purchaseIds)
+      )
+    )
+    .groupBy(schema.paymentAllocations.refId);
+
+  const paidByPurchaseId = new Map<string, number>();
+  for (const row of allocationRows) {
+    paidByPurchaseId.set(row.refId, Number(row.paidAmount ?? 0));
+  }
+
+  return purchases
+    .map((p) => {
+      const total = p.totalAmount ?? 0;
+      const returned = p.returnedAmount ?? 0;
+      const paidAmount = paidByPurchaseId.get(p.id) ?? 0;
+      const netBill = Math.max(0, total - returned - paidAmount);
+      return {
+        ...p,
+        paidAmount,
+        remainingAmount: netBill,
+        netBillAmount: netBill,
+      };
+    })
+    .filter((p) => p.netBillAmount > 0);
 }
 
 /**
