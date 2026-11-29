@@ -170,9 +170,9 @@ export async function getBatchesSummary(opts?: {
 
   const effectivePtrSql = sql`CASE
     WHEN ${schema.batches.purchaseRate} > 0 THEN ${schema.batches.purchaseRate}
-    WHEN ${schema.medicines.purchasePrice} > 0 THEN ${schema.medicines.purchasePrice}
-    WHEN ${schema.batches.mrp} > 0 THEN ROUND(${schema.batches.mrp} * 0.8)
-    WHEN ${schema.medicines.mrp} > 0 THEN ROUND(${schema.medicines.mrp} * 0.8)
+    WHEN ${schema.medicines.purchasePrice} > 0 THEN ROUND(${schema.medicines.purchasePrice}::numeric / GREATEST(COALESCE(${schema.medicines.unitsPerPack}, 1), 1))
+    WHEN ${schema.batches.mrp} > 0 THEN ROUND((${schema.batches.mrp} * 0.8) / GREATEST(COALESCE(${schema.medicines.unitsPerPack}, 1), 1))
+    WHEN ${schema.medicines.mrp} > 0 THEN ROUND((${schema.medicines.mrp} * 0.8) / GREATEST(COALESCE(${schema.medicines.unitsPerPack}, 1), 1))
     ELSE 0
   END`;
 
@@ -222,6 +222,7 @@ export async function addOpeningStock(formData: FormData) {
   }
 
   const { medicineId, batchNo, expiryDate, qty } = parsed.data;
+  const cleanBatchNo = batchNo.trim().toUpperCase();
   const purchaseRate = Math.round(parsed.data.purchaseRate * 100);
   const mrp = Math.round(parsed.data.mrp * 100);
   const saleRate = parsed.data.saleRate ? Math.round(parsed.data.saleRate * 100) : mrp;
@@ -234,19 +235,22 @@ export async function addOpeningStock(formData: FormData) {
           id: schema.medicines.id,
           purchasePrice: schema.medicines.purchasePrice,
           mrp: schema.medicines.mrp,
+          unitsPerPack: schema.medicines.unitsPerPack,
         })
         .from(schema.medicines)
         .where(and(eq(schema.medicines.id, medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
       if (!medicine) throw new Error("Medicine not found");
 
-      // If purchase rate was not provided, fallback to medicine master or estimated 80% MRP
+      const upp = Math.max(1, medicine.unitsPerPack || 1);
+
+      // If purchase rate was not provided, fallback to per-unit medicine master or estimated 80% MRP
       const finalPurchaseRate =
         purchaseRate > 0
           ? purchaseRate
           : medicine.purchasePrice > 0
-            ? medicine.purchasePrice
+            ? Math.round(medicine.purchasePrice / upp)
             : mrp > 0
-              ? Math.round(mrp * 0.8)
+              ? Math.round((mrp * 0.8) / upp)
               : 0;
 
       // Check if batch already exists
@@ -257,7 +261,7 @@ export async function addOpeningStock(formData: FormData) {
           and(
             eq(schema.batches.storeId, ctx.storeId),
             eq(schema.batches.medicineId, medicineId),
-            eq(schema.batches.batchNo, batchNo)
+            eq(schema.batches.batchNo, cleanBatchNo)
           )
         )
         .limit(1);
@@ -465,19 +469,35 @@ export async function updateBatch(formData: FormData) {
         })
         .where(eq(schema.batches.id, batchId));
 
-      // If the medicine's master purchasePrice or mrp is 0, update it as well
+      // If the medicine's master purchasePrice or mrp is 0, backfill safely (never overwrite other tenants or non-zero prices)
+      const [medMaster] = await tx
+        .select({ unitsPerPack: schema.medicines.unitsPerPack })
+        .from(schema.medicines)
+        .where(and(eq(schema.medicines.id, existing.medicineId), eq(schema.medicines.tenantId, ctx.tenantId)))
+        .limit(1);
+      const upp = Math.max(1, medMaster?.unitsPerPack ?? 1);
+
       await tx
         .update(schema.medicines)
         .set({
-          purchasePrice: nextPurchaseRate !== undefined && nextPurchaseRate > 0 ? nextPurchaseRate : undefined,
-          mrp: mrp > 0 ? mrp : undefined,
-          salePrice: saleRate > 0 ? saleRate : undefined,
+          purchasePrice:
+            nextPurchaseRate !== undefined && nextPurchaseRate > 0
+              ? sql`CASE WHEN ${schema.medicines.purchasePrice} = 0 THEN ${nextPurchaseRate * upp} ELSE ${schema.medicines.purchasePrice} END`
+              : undefined,
+          mrp:
+            mrp > 0
+              ? sql`CASE WHEN ${schema.medicines.mrp} = 0 THEN ${mrp} ELSE ${schema.medicines.mrp} END`
+              : undefined,
+          salePrice:
+            saleRate > 0
+              ? sql`CASE WHEN ${schema.medicines.salePrice} = 0 THEN ${saleRate} ELSE ${schema.medicines.salePrice} END`
+              : undefined,
         })
         .where(
           and(
             eq(schema.medicines.id, existing.medicineId),
             eq(schema.medicines.tenantId, ctx.tenantId),
-            sql`${schema.medicines.purchasePrice} = 0 OR ${schema.medicines.mrp} = 0`
+            or(eq(schema.medicines.purchasePrice, 0), eq(schema.medicines.mrp, 0))
           )
         );
 
@@ -565,6 +585,7 @@ export async function backfillZeroPurchaseRates() {
         batchMrp: schema.batches.mrp,
         medPurchasePrice: schema.medicines.purchasePrice,
         medMrp: schema.medicines.mrp,
+        unitsPerPack: schema.medicines.unitsPerPack,
       })
       .from(schema.batches)
       .innerJoin(schema.medicines, eq(schema.batches.medicineId, schema.medicines.id))
@@ -578,13 +599,14 @@ export async function backfillZeroPurchaseRates() {
 
     let updatedCount = 0;
     for (const b of zeroBatches) {
+      const upp = Math.max(1, b.unitsPerPack || 1);
       const estPtr =
         b.medPurchasePrice > 0
-          ? b.medPurchasePrice
+          ? Math.round(b.medPurchasePrice / upp)
           : b.batchMrp > 0
-            ? Math.round(b.batchMrp * 0.8)
+            ? Math.round((b.batchMrp * 0.8) / upp)
             : b.medMrp > 0
-              ? Math.round(b.medMrp * 0.8)
+              ? Math.round((b.medMrp * 0.8) / upp)
               : 0;
 
       if (estPtr > 0) {
