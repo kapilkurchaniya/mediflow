@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db, schema } from "@/server/db";
-import { requirePermission } from "@/server/rbac";
+import { can, requirePermission } from "@/server/rbac";
 import { convertChallanToWholesaleInvoiceSummary, type WholesaleChallan } from "@/lib/wholesale/challan";
 import { computeTdsDeduction, type TdsSection } from "@/lib/tax/composition-and-tds";
 import { buildOwnerExecutivePulse, type StorePulseInput } from "@/lib/analytics/owner-pulse";
@@ -108,10 +108,20 @@ export async function getLiveOwnerPulseAction() {
   todayStart.setHours(0, 0, 0, 0);
   const nearExpiryCutoff = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
 
+  const allowAllStores = can(ctx, "report.all_stores");
+  const storeConditions = [eq(schema.stores.tenantId, ctx.tenantId), eq(schema.stores.isActive, true)];
+  if (!allowAllStores) {
+    if (ctx.allowedStoreIds && ctx.allowedStoreIds.length > 0) {
+      storeConditions.push(inArray(schema.stores.id, ctx.allowedStoreIds));
+    } else {
+      storeConditions.push(eq(schema.stores.id, ctx.storeId));
+    }
+  }
+
   const stores = await db
     .select({ id: schema.stores.id, name: schema.stores.name })
     .from(schema.stores)
-    .where(and(eq(schema.stores.tenantId, ctx.tenantId), eq(schema.stores.isActive, true)));
+    .where(and(...storeConditions));
 
   const pulseInputs: StorePulseInput[] = [];
   for (const s of stores) {

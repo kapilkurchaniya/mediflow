@@ -89,10 +89,11 @@ export default async function BatchesPage({
   const activeStoreName = tenantStores.find((s) => s.id === ctx.storeId)?.name || "MediFlow Pharmacy";
 
   const getEffectivePtr = (b: (typeof batches)[0]["batch"], m: (typeof batches)[0]["medicine"]) => {
+    const upp = Math.max(1, m.unitsPerPack || 1);
     if (b.purchaseRate > 0) return b.purchaseRate;
-    if (m.purchasePrice > 0) return m.purchasePrice;
-    if (b.mrp > 0) return Math.round(b.mrp * 0.8);
-    if (m.mrp > 0) return Math.round(m.mrp * 0.8);
+    if (m.purchasePrice > 0) return Math.round(m.purchasePrice / upp);
+    if (b.mrp > 0) return Math.round((b.mrp * 0.8) / upp);
+    if (m.mrp > 0) return Math.round((m.mrp * 0.8) / upp);
     return 0;
   };
 
