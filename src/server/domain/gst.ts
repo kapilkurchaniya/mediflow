@@ -1,5 +1,5 @@
 import { schema } from "@/server/db";
-import { eq, and, desc, gte, lte, sql, inArray } from "drizzle-orm";
+import { eq, and, or, ne, desc, gte, lte, sql, inArray } from "drizzle-orm";
 import type { DbOrTx } from "@/server/db";
 import {
   B2CL_THRESHOLD_PAISE,
@@ -644,10 +644,22 @@ export async function buildGstr1Data(
       continue;
     }
 
+    // Never include supplier purchase return debit notes in outward GSTR-1 sales
+    if (doc.docType === "debit_note") {
+      continue;
+    }
+
     if (doc.docType === "credit_note") {
       if (doc.refId) {
         returnIds.push(doc.refId);
       }
+      totalTaxable -= doc.taxableAmount;
+      totalCgst -= doc.cgst;
+      totalSgst -= doc.sgst;
+      totalIgst -= doc.igst;
+      totalCess -= doc.cess;
+      totalGross -= doc.total;
+
       if (doc.supplyType === "B2B" && doc.partyGstin) {
         cdnr.push({
           id: doc.id,
@@ -828,8 +840,9 @@ export async function buildGstr1Data(
   >();
 
   for (const doc of docs) {
-    if (doc.status === "cancelled" || doc.supplyType === "B2B" || doc.supplyType === "B2CL") continue;
+    if (doc.status === "cancelled" || doc.docType === "debit_note" || doc.supplyType === "B2B" || doc.supplyType === "B2CL") continue;
     const pos = doc.placeOfSupply || "27-Maharashtra";
+    const sign = doc.docType === "credit_note" ? -1 : 1;
     const existing = b2csMap.get(pos) || {
       placeOfSupply: pos,
       taxRateBp: DEFAULT_GST_RATE_BP,
@@ -839,11 +852,11 @@ export async function buildGstr1Data(
       igst: 0,
       total: 0,
     };
-    existing.taxableAmount += doc.taxableAmount;
-    existing.cgst += doc.cgst;
-    existing.sgst += doc.sgst;
-    existing.igst += doc.igst;
-    existing.total += doc.total;
+    existing.taxableAmount += sign * doc.taxableAmount;
+    existing.cgst += sign * doc.cgst;
+    existing.sgst += sign * doc.sgst;
+    existing.igst += sign * doc.igst;
+    existing.total += sign * doc.total;
     b2csMap.set(pos, existing);
   }
 
@@ -924,7 +937,11 @@ export async function buildGstr2Data(
 
   const conditions = [
     eq(schema.gstDocuments.tenantId, params.tenantId),
-    inArray(schema.gstDocuments.refType, ["purchase", "transfer_in"]),
+    ne(schema.gstDocuments.status, "cancelled"),
+    or(
+      inArray(schema.gstDocuments.refType, ["purchase", "transfer_in", "purchase_return"]),
+      and(eq(schema.gstDocuments.refType, "return"), eq(schema.gstDocuments.docType, "debit_note")),
+    )!,
     gte(schema.gstDocuments.docDate, fromDate),
     lte(schema.gstDocuments.docDate, toDate),
   ];
@@ -973,11 +990,16 @@ export async function buildGstr2Data(
   let totalGross = 0;
 
   const inwardSupplies = docs.map((doc) => {
-    totalTaxable += doc.taxableAmount;
-    totalCgst += doc.cgst;
-    totalSgst += doc.sgst;
-    totalIgst += doc.igst;
-    totalGross += doc.total;
+    const itcEligible = Boolean(doc.partyGstin && doc.partyGstin.trim().length === 15);
+    const sign = doc.docType === "debit_note" ? -1 : 1;
+
+    totalTaxable += sign * doc.taxableAmount;
+    totalGross += sign * doc.total;
+    if (itcEligible) {
+      totalCgst += sign * doc.cgst;
+      totalSgst += sign * doc.sgst;
+      totalIgst += sign * doc.igst;
+    }
 
     return {
       id: doc.id,
@@ -985,12 +1007,12 @@ export async function buildGstr2Data(
       docDate: doc.docDate,
       supplierName: doc.partyName || "Registered Supplier",
       supplierGstin: doc.partyGstin || "Unregistered",
-      taxableAmount: doc.taxableAmount,
-      cgst: doc.cgst,
-      sgst: doc.sgst,
-      igst: doc.igst,
-      total: doc.total,
-      itcEligible: Boolean(doc.partyGstin && doc.partyGstin.trim().length === 15),
+      taxableAmount: sign * doc.taxableAmount,
+      cgst: sign * doc.cgst,
+      sgst: sign * doc.sgst,
+      igst: sign * doc.igst,
+      total: sign * doc.total,
+      itcEligible,
     };
   });
 
@@ -1046,6 +1068,47 @@ export interface GstReconciliationResult {
 }
 
 /**
+ * Implements GST Section 49(5) & Rule 88A ITC utilization order:
+ * 1. IGST ITC sets off IGST first, then CGST, then SGST.
+ * 2. CGST ITC sets off CGST, then IGST (never SGST).
+ * 3. SGST ITC sets off SGST, then IGST (never CGST).
+ */
+export function computeStatutoryGstSetoff(
+  outward: { cgst: number; sgst: number; igst: number },
+  inward: { cgst: number; sgst: number; igst: number },
+) {
+  let remIgst = Math.max(0, outward.igst - inward.igst);
+  let remIgstItc = Math.max(0, inward.igst - outward.igst);
+
+  const igstToCgst = Math.min(remIgstItc, outward.cgst);
+  let remCgst = outward.cgst - igstToCgst;
+  remIgstItc -= igstToCgst;
+
+  const igstToSgst = Math.min(remIgstItc, outward.sgst);
+  let remSgst = outward.sgst - igstToSgst;
+  remIgstItc -= igstToSgst;
+
+  const cgstToCgst = Math.min(inward.cgst, remCgst);
+  remCgst -= cgstToCgst;
+  let remCgstItc = inward.cgst - cgstToCgst;
+  const cgstToIgst = Math.min(remCgstItc, remIgst);
+  remIgst -= cgstToIgst;
+  remCgstItc -= cgstToIgst;
+
+  const sgstToSgst = Math.min(inward.sgst, remSgst);
+  remSgst -= sgstToSgst;
+  let remSgstItc = inward.sgst - sgstToSgst;
+  const sgstToIgst = Math.min(remSgstItc, remIgst);
+  remIgst -= sgstToIgst;
+  remSgstItc -= sgstToIgst;
+
+  return {
+    netPayable: { cgst: remCgst, sgst: remSgst, igst: remIgst },
+    carriedForward: { cgst: remCgstItc, sgst: remSgstItc, igst: remIgstItc },
+  };
+}
+
+/**
  * Computes GST Liability vs ITC netting and audit flags.
  */
 export async function reconcileGst(
@@ -1077,14 +1140,15 @@ export async function reconcileGst(
     total: gstr2.totals.totalItc,
   };
 
-  // Net payable in cash (Paise)
-  const netCgst = Math.max(0, outward.cgst - inward.cgst);
-  const netSgst = Math.max(0, outward.sgst - inward.sgst);
-  const netIgst = Math.max(0, outward.igst - inward.igst);
+  // Net payable in cash (Paise) using statutory IGST -> CGST/SGST cross-utilization
+  const setoff = computeStatutoryGstSetoff(outward, inward);
+  const netCgst = setoff.netPayable.cgst;
+  const netSgst = setoff.netPayable.sgst;
+  const netIgst = setoff.netPayable.igst;
 
-  const cfCgst = Math.max(0, inward.cgst - outward.cgst);
-  const cfSgst = Math.max(0, inward.sgst - outward.sgst);
-  const cfIgst = Math.max(0, inward.igst - outward.igst);
+  const cfCgst = setoff.carriedForward.cgst;
+  const cfSgst = setoff.carriedForward.sgst;
+  const cfIgst = setoff.carriedForward.igst;
 
   const discrepancies: GstReconciliationResult["discrepancies"] = [];
 
@@ -1149,6 +1213,11 @@ export async function reconcileGst(
   };
 }
 
+function inferEffectiveRatePct(taxableAmount: number, totalTax: number): number {
+  if (taxableAmount <= 0) return Number((DEFAULT_GST_RATE_BP / 100).toFixed(2));
+  return Number(((totalTax * 100) / taxableAmount).toFixed(2));
+}
+
 /**
  * Builds Government Portal Compliant JSON Payload for GSTR-1 filing.
  */
@@ -1158,31 +1227,59 @@ export function buildGstr1JsonPayload(
 ) {
   const fp = `${String(gstr1.period.month).padStart(2, "0")}${gstr1.period.year}`;
 
-  const b2bFormatted = gstr1.b2b.map((inv) => ({
-    ctin: inv.partyGstin,
-    inv: [
-      {
-        inum: inv.docNo,
-        idt: inv.docDate.split("-").reverse().join("-"), // DD-MM-YYYY
-        val: Number((inv.total / 100).toFixed(2)),
-        pos: inv.placeOfSupply.slice(0, 2),
-        rchrg: "N",
-        inv_typ: "R",
-        itms: [
-          {
-            num: 1,
-            itm_det: {
-              txval: Number((inv.taxableAmount / 100).toFixed(2)),
-              rt: 12.0,
-              camt: Number((inv.cgst / 100).toFixed(2)),
-              samt: Number((inv.sgst / 100).toFixed(2)),
-              iamt: Number((inv.igst / 100).toFixed(2)),
-              csamt: 0.0,
-            },
+  const b2bByCtin = new Map<
+    string,
+    Array<{
+      inum: string;
+      idt: string;
+      val: number;
+      pos: string;
+      rchrg: string;
+      inv_typ: string;
+      itms: Array<{
+        num: number;
+        itm_det: {
+          txval: number;
+          rt: number;
+          camt: number;
+          samt: number;
+          iamt: number;
+          csamt: number;
+        };
+      }>;
+    }>
+  >();
+
+  for (const inv of gstr1.b2b) {
+    const existing = b2bByCtin.get(inv.partyGstin) || [];
+    const invRatePct = inferEffectiveRatePct(inv.taxableAmount, inv.cgst + inv.sgst + inv.igst);
+    existing.push({
+      inum: inv.docNo,
+      idt: inv.docDate.split("-").reverse().join("-"), // DD-MM-YYYY
+      val: Number((inv.total / 100).toFixed(2)),
+      pos: inv.placeOfSupply.slice(0, 2),
+      rchrg: "N",
+      inv_typ: "R",
+      itms: [
+        {
+          num: 1,
+          itm_det: {
+            txval: Number((inv.taxableAmount / 100).toFixed(2)),
+            rt: invRatePct,
+            camt: Number((inv.cgst / 100).toFixed(2)),
+            samt: Number((inv.sgst / 100).toFixed(2)),
+            iamt: Number((inv.igst / 100).toFixed(2)),
+            csamt: 0.0,
           },
-        ],
-      },
-    ],
+        },
+      ],
+    });
+    b2bByCtin.set(inv.partyGstin, existing);
+  }
+
+  const b2bFormatted = Array.from(b2bByCtin.entries()).map(([ctin, inv]) => ({
+    ctin,
+    inv,
   }));
 
   const b2clFormatted = gstr1.b2cl.map((inv) => ({
@@ -1197,7 +1294,7 @@ export function buildGstr1JsonPayload(
             num: 1,
             itm_det: {
               txval: Number((inv.taxableAmount / 100).toFixed(2)),
-              rt: Number((DEFAULT_GST_RATE_BP / 100).toFixed(2)),
+              rt: inferEffectiveRatePct(inv.taxableAmount, inv.igst),
               iamt: Number((inv.igst / 100).toFixed(2)),
               csamt: 0.0,
             },
@@ -1285,7 +1382,7 @@ export function buildGstr1JsonPayload(
             num: 1,
             itm_det: {
               txval: Number((cn.taxableAmount / 100).toFixed(2)),
-              rt: Number((DEFAULT_GST_RATE_BP / 100).toFixed(2)),
+              rt: inferEffectiveRatePct(cn.taxableAmount, cn.cgst + cn.sgst + cn.igst),
               camt: Number((cn.cgst / 100).toFixed(2)),
               samt: Number((cn.sgst / 100).toFixed(2)),
               iamt: Number((cn.igst / 100).toFixed(2)),
@@ -1407,7 +1504,7 @@ export async function createGstDocumentFromPurchaseReturn(
       igst,
       cess: 0,
       total: returnRec.totalAmount ?? 0,
-      refType: "return",
+      refType: "purchase_return",
       refId: returnRec.id,
       status: "active",
     })

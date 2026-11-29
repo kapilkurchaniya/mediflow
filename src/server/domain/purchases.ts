@@ -372,6 +372,8 @@ export async function createPurchase(
       )
       .limit(1);
 
+    const effectiveSaleRate = item.saleRate > 0 ? item.saleRate : item.mrp;
+
     if (existingBatch) {
       batchId = existingBatch.id;
       // Update batch purchaseRate to current landed cost and backfill supplier if missing
@@ -380,7 +382,7 @@ export async function createPurchase(
         .set({
           purchaseRate: landedCost,
           mrp: item.mrp,
-          saleRate: item.saleRate,
+          saleRate: effectiveSaleRate,
           expiryDate: item.expiryDate,
           ...(!existingBatch.supplierId ? { supplierId: supplier.id } : {}),
         })
@@ -396,7 +398,7 @@ export async function createPurchase(
           expiryDate: item.expiryDate,
           purchaseRate: landedCost, // landed unit cost
           mrp: item.mrp,
-          saleRate: item.saleRate,
+          saleRate: effectiveSaleRate,
           supplierId: supplier.id,
 
           qtyOnHand: 0,
