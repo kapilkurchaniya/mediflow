@@ -2,22 +2,22 @@
 
 import { db, schema } from "@/server/db";
 import { eq, and, desc } from "drizzle-orm";
-import { requireAuth } from "@/server/auth";
+import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
 import { BankReconciliationService } from "@/server/domain/bank-reconciliation";
 
 export async function getBankStatements() {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("accounting.view");
 
   return db
     .select()
     .from(schema.bankStatements)
-    .where(eq(schema.bankStatements.tenantId, session.tenantId))
+    .where(eq(schema.bankStatements.tenantId, ctx.tenantId))
     .orderBy(desc(schema.bankStatements.createdAt));
 }
 
 export async function getStatementLines(statementId: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("accounting.view");
 
   const lines = await db
     .select({
@@ -29,7 +29,7 @@ export async function getStatementLines(statementId: string) {
     .where(
       and(
         eq(schema.bankStatementLines.statementId, statementId),
-        eq(schema.bankStatementLines.tenantId, session.tenantId)
+        eq(schema.bankStatementLines.tenantId, ctx.tenantId)
       )
     )
     .orderBy(desc(schema.bankStatementLines.transactionDate));
@@ -38,7 +38,7 @@ export async function getStatementLines(statementId: string) {
 }
 
 export async function uploadBankStatement(formData: FormData) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("accounting.post");
 
   const bankName = (formData.get("bankName") as string) || "HDFC Bank";
   const accountNo = (formData.get("accountNo") as string) || "50200012345678";
@@ -61,8 +61,8 @@ export async function uploadBankStatement(formData: FormData) {
     const [statement] = await db
       .insert(schema.bankStatements)
       .values({
-        tenantId: session.tenantId,
-        storeId: session.storeId || null,
+        tenantId: ctx.tenantId,
+        storeId: ctx.storeId || null,
         bankName: bankName.trim(),
         accountNo: accountNo.trim(),
         statementDate,
@@ -74,7 +74,7 @@ export async function uploadBankStatement(formData: FormData) {
     // 2. Insert lines
     for (const line of parsedLines) {
       await db.insert(schema.bankStatementLines).values({
-        tenantId: session.tenantId,
+        tenantId: ctx.tenantId,
         statementId: statement.id,
         transactionDate: line.date,
         description: line.description,
@@ -87,7 +87,7 @@ export async function uploadBankStatement(formData: FormData) {
     }
 
     // 3. Run auto reconciliation immediately
-    const autoMatchResult = await BankReconciliationService.autoMatchStatement(statement.id, session.tenantId);
+    const autoMatchResult = await BankReconciliationService.autoMatchStatement(statement.id, ctx.tenantId);
 
     revalidatePath("/dashboard/accounting/bank-reconciliation");
     return {
@@ -102,10 +102,10 @@ export async function uploadBankStatement(formData: FormData) {
 }
 
 export async function runAutoMatch(statementId: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("accounting.post");
 
   try {
-    const res = await BankReconciliationService.autoMatchStatement(statementId, session.tenantId);
+    const res = await BankReconciliationService.autoMatchStatement(statementId, ctx.tenantId);
     revalidatePath("/dashboard/accounting/bank-reconciliation");
     return { success: true, ...res };
   } catch (err: unknown) {
@@ -114,7 +114,7 @@ export async function runAutoMatch(statementId: string) {
 }
 
 export async function manualMatchLine(lineId: string, paymentId: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("accounting.post");
 
   try {
     await db
@@ -126,7 +126,7 @@ export async function manualMatchLine(lineId: string, paymentId: string) {
       .where(
         and(
           eq(schema.bankStatementLines.id, lineId),
-          eq(schema.bankStatementLines.tenantId, session.tenantId)
+          eq(schema.bankStatementLines.tenantId, ctx.tenantId)
         )
       );
 
@@ -138,7 +138,7 @@ export async function manualMatchLine(lineId: string, paymentId: string) {
 }
 
 export async function unmatchLine(lineId: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("accounting.post");
 
   try {
     await db
@@ -150,7 +150,7 @@ export async function unmatchLine(lineId: string) {
       .where(
         and(
           eq(schema.bankStatementLines.id, lineId),
-          eq(schema.bankStatementLines.tenantId, session.tenantId)
+          eq(schema.bankStatementLines.tenantId, ctx.tenantId)
         )
       );
 
@@ -162,12 +162,12 @@ export async function unmatchLine(lineId: string) {
 }
 
 export async function getCandidatePayments() {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("accounting.view");
 
   return db
     .select()
     .from(schema.payments)
-    .where(eq(schema.payments.tenantId, session.tenantId))
+    .where(eq(schema.payments.tenantId, ctx.tenantId))
     .orderBy(desc(schema.payments.paymentDate))
     .limit(50);
 }

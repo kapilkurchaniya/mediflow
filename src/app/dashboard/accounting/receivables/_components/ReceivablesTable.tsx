@@ -202,12 +202,15 @@ export function ReceivablesTable({ customers, onRefresh }: ReceivablesTableProps
         onClose={() => setStatementCustomer(null)}
       />
 
-      <PaymentReminderModal
-        customer={reminderCustomer}
-        isOpen={Boolean(reminderCustomer)}
-        onClose={() => setReminderCustomer(null)}
-        onSuccess={onRefresh}
-      />
+      {reminderCustomer && (
+        <PaymentReminderModal
+          key={reminderCustomer.customerId}
+          customer={reminderCustomer}
+          isOpen
+          onClose={() => setReminderCustomer(null)}
+          onSuccess={onRefresh}
+        />
+      )}
     </>
   );
 }
