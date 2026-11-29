@@ -7,6 +7,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader, FormSection, Field } from "@/app/components/ui";
 import { GST_STATE_CODES } from "@/lib/regulatory";
+import { DEFAULT_CUSTOMER_CREDIT_LIMIT_RUPEES } from "@/lib/customers/credit-defaults";
 
 export default function NewCustomerPage() {
   const [gstin, setGstin] = useState("");
@@ -84,10 +85,19 @@ export default function NewCustomerPage() {
                 ))}
               </select>
             </Field>
-            <Field label="Credit limit" htmlFor="creditLimit" hint="Leave blank for cash-only customers.">
+            <Field label="Credit limit" htmlFor="creditLimit" hint="Default ₹500. Set to 0 for cash-only customers; you can edit anytime.">
               <div className="relative">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 text-[13px]">₹</span>
-                <input id="creditLimit" type="number" name="creditLimit" step="0.01" min="0" className="input pl-7 num" placeholder="0.00" />
+                <input
+                  id="creditLimit"
+                  type="number"
+                  name="creditLimit"
+                  step="0.01"
+                  min="0"
+                  defaultValue={String(DEFAULT_CUSTOMER_CREDIT_LIMIT_RUPEES)}
+                  className="input pl-7 num"
+                  placeholder="500.00"
+                />
               </div>
             </Field>
             <Field label="Party Discount (%)" htmlFor="defaultDiscountPct" hint="Default discount % applied on POS bills (A3).">

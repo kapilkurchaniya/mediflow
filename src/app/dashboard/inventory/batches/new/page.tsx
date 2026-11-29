@@ -196,11 +196,16 @@ export default function NewBatchPage() {
                   min="0"
                   defaultValue={
                     selectedMedicine
-                      ? selectedMedicine.purchasePrice
-                        ? (selectedMedicine.purchasePrice / 100).toFixed(2)
-                        : selectedMedicine.mrp
-                          ? ((selectedMedicine.mrp * 0.8) / 100).toFixed(2)
-                          : ""
+                      ? (() => {
+                          const upp = Math.max(1, selectedMedicine.unitsPerPack || 1);
+                          if (selectedMedicine.purchasePrice) {
+                            return (selectedMedicine.purchasePrice / upp / 100).toFixed(2);
+                          }
+                          if (selectedMedicine.mrp) {
+                            return ((selectedMedicine.mrp * 0.8) / upp / 100).toFixed(2);
+                          }
+                          return "";
+                        })()
                       : ""
                   }
                   className="input pl-7 num"
