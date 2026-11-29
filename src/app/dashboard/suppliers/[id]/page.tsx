@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requirePagePermission } from "@/server/rbac";
 import { getSupplierLedgerAction } from "@/app/actions/suppliers";
 import { SupplierDetailClient } from "./SupplierDetailClient";
 import type { SupplierLedgerSummary } from "@/server/domain/suppliers";
@@ -11,6 +12,7 @@ interface PageProps {
 }
 
 export default async function SupplierDetailPage(props: PageProps) {
+  const ctx = await requirePagePermission("supplier.view");
   const { id } = await props.params;
   const searchParams = props.searchParams ? await props.searchParams : {};
 
@@ -28,5 +30,10 @@ export default async function SupplierDetailPage(props: PageProps) {
     notFound();
   }
 
-  return <SupplierDetailClient summary={summary} />;
+  return (
+    <SupplierDetailClient
+      summary={summary}
+      canManage={ctx.permissions.has("supplier.manage")}
+    />
+  );
 }
