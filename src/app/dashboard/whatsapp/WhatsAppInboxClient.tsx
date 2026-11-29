@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare, Send, CheckCheck, Clock, User, Phone, Search, RefreshCw, AlertCircle } from "lucide-react";
+import { MessageSquare, Send, CheckCheck, Clock, User, Phone, Search, RefreshCw, AlertCircle, ArrowLeft } from "lucide-react";
 import { sendManualWhatsAppMessage } from "@/app/actions/whatsapp";
 import { buildWhatsAppDirectUrl } from "@/lib/whatsapp";
 import clsx from "clsx";
@@ -38,6 +38,7 @@ export function WhatsAppInboxClient({
   const [selectedPhone, setSelectedPhone] = useState<string>(
     initialConversations[0]?.phone || initialMessages[0]?.customerPhone || ""
   );
+  const [mobileView, setMobileView] = useState<"list" | "chat">("list");
   const [search, setSearch] = useState("");
   const [newText, setNewText] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -116,7 +117,12 @@ export function WhatsAppInboxClient({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-14rem)] min-h-[500px]">
       {/* Left Column: Conversations */}
-      <div className="lg:col-span-4 bg-surface rounded-xl border border-ink-150 flex flex-col overflow-hidden">
+      <div
+        className={clsx(
+          "lg:col-span-4 bg-surface rounded-xl border border-ink-150 flex-col overflow-hidden",
+          mobileView === "chat" ? "hidden lg:flex" : "flex"
+        )}
+      >
         <div className="p-3.5 border-b border-ink-150 bg-ink-50/50">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
@@ -145,6 +151,7 @@ export function WhatsAppInboxClient({
                   type="button"
                   onClick={() => {
                     setSelectedPhone(c.phone);
+                    setMobileView("chat");
                     setError(null);
                   }}
                   className={clsx(
@@ -174,12 +181,25 @@ export function WhatsAppInboxClient({
       </div>
 
       {/* Right Column: Chat messages & composer */}
-      <div className="lg:col-span-8 bg-surface rounded-xl border border-ink-150 flex flex-col overflow-hidden">
+      <div
+        className={clsx(
+          "lg:col-span-8 bg-surface rounded-xl border border-ink-150 flex-col overflow-hidden",
+          mobileView === "list" ? "hidden lg:flex" : "flex"
+        )}
+      >
         {selectedPhone ? (
           <>
             {/* Header */}
             <div className="p-3.5 border-b border-ink-150 bg-ink-50/50 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setMobileView("list")}
+                  className="lg:hidden btn btn-ghost btn-icon h-8 w-8 -ml-1"
+                  aria-label="Back to conversations"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
                 <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
                   WA
                 </div>

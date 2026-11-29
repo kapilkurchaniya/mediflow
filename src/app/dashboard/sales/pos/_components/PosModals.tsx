@@ -156,8 +156,10 @@ export function PosModals(props: PosModalsProps) {
       />
 
       <PromiseOrderModal
+        key={`${props.promiseMedicine?.id || "search"}:${state.customer?.id || "walkin"}:${Boolean(props.promiseMedicine)}`}
         isOpen={Boolean(props.promiseMedicine)}
         medicine={props.promiseMedicine}
+        defaultCustomerId={state.customer?.id ?? null}
         defaultCustomerName={state.customer?.name}
         defaultCustomerPhone={state.customer?.phone || ""}
         dataSource={ds}

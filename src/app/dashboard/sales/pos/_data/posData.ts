@@ -113,6 +113,7 @@ export interface PosDataSource {
   resumeHeldSale(heldSaleId: string): Promise<({ success: true } & ResumeHeldSaleResult) | { success: false; error: string }>;
   discardHeldSale(heldSaleId: string): Promise<{ success: boolean; error?: string }>;
   createPromiseOrder(data: {
+    customerId?: string | null;
     customerName: string;
     customerPhone: string;
     medicineId: string;
