@@ -31,7 +31,7 @@ export function ApiKeysClient({ initialKeys }: { initialKeys: ApiKey[] }) {
       const res = await createApiKey(formData) as {
         success?: boolean;
         rawKey?: string;
-        key?: { id: string; name: string };
+        key?: ApiKey;
         error?: Record<string, string[]> | string;
       };
 
@@ -42,9 +42,12 @@ export function ApiKeysClient({ initialKeys }: { initialKeys: ApiKey[] }) {
       }
       if (res.rawKey) {
         setNewRawKey(res.rawKey);
+        setCopied(false);
+        if (res.key) {
+          setKeys((prev) => [res.key!, ...prev]);
+        }
         setShowForm(false);
         setErrors({});
-        window.location.reload();
       }
     });
   }

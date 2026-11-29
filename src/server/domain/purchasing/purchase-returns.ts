@@ -124,6 +124,7 @@ export async function createPurchaseReturn(
     batchId: string;
     medicineId: string;
     qty: number;
+    baseQty: number;
     unitCost: number;
     taxableAmount: number;
     taxAmount: number;
@@ -152,32 +153,51 @@ export async function createPurchaseReturn(
       );
     }
 
-    // Lock batch row and verify current stock on hand
-    const [lockedBatch] = await tx
-      .select({ id: schema.batches.id, qtyOnHand: schema.batches.qtyOnHand })
-      .from(schema.batches)
-      .where(eq(schema.batches.id, item.batchId))
-      .for("update");
-
-    if (!lockedBatch) {
-      throw new DomainError("BATCH_NOT_FOUND", `Batch ${item.batchId} not found`);
-    }
-
-    if (item.qty > lockedBatch.qtyOnHand) {
+    // Lock batch row belonging to this purchase item & store, and verify current base-unit stock on hand
+    if (item.batchId !== pItem.batchId) {
       throw new DomainError(
-        "INSUFFICIENT_STOCK",
-        `Cannot return ${item.qty} units of batch ${pItem.batchNo}. Current stock on hand is only ${lockedBatch.qtyOnHand}.`
+        "INVALID_BATCH",
+        `Batch mismatch for item ${pItem.batchNo}. Expected original batch from purchase.`,
       );
     }
 
-    // Server-side financial calculation for the return line
+    const upp = Math.max(1, pItem.unitsPerPack ?? 1);
+    const deductBaseQty = item.qty * upp;
+
+    const [lockedBatch] = await tx
+      .select({ id: schema.batches.id, qtyOnHand: schema.batches.qtyOnHand })
+      .from(schema.batches)
+      .where(
+        and(
+          eq(schema.batches.id, pItem.batchId),
+          eq(schema.batches.tenantId, ctx.tenantId),
+          eq(schema.batches.storeId, ctx.storeId),
+        ),
+      )
+      .for("update");
+
+    if (!lockedBatch) {
+      throw new DomainError("BATCH_NOT_FOUND", `Batch ${pItem.batchId} not found in this store`);
+    }
+
+    if (deductBaseQty > lockedBatch.qtyOnHand) {
+      throw new DomainError(
+        "INSUFFICIENT_STOCK",
+        `Cannot return ${item.qty} pack(s) (${deductBaseQty} units) of batch ${pItem.batchNo}. Current stock on hand is only ${lockedBatch.qtyOnHand} units.`
+      );
+    }
+
+    // Server-side financial calculation for the return line (trade + cash discount)
     const rate = pItem.rate ?? 0;
     const discountBp = pItem.discountBp ?? 0;
+    const cashDiscountBp = pItem.cashDiscountBp ?? 0;
     const gstRateBp = pItem.gstRateBp ?? 0;
 
     const lineGross = rate * item.qty;
     const lineDiscount = Math.round((lineGross * discountBp) / 10000);
-    const lineTaxable = lineGross - lineDiscount;
+    const afterTrade = lineGross - lineDiscount;
+    const lineCashDiscount = Math.round((afterTrade * cashDiscountBp) / 10000);
+    const lineTaxable = afterTrade - lineCashDiscount;
 
     let lineCgst = 0;
     let lineSgst = 0;
@@ -203,10 +223,11 @@ export async function createPurchaseReturn(
 
     returnLineComputations.push({
       purchaseItemId: pItem.id,
-      batchId: item.batchId,
+      batchId: pItem.batchId,
       medicineId: pItem.medicineId,
       qty: item.qty,
-      unitCost: pItem.landedUnitCost ?? pItem.rate ?? 0,
+      baseQty: deductBaseQty,
+      unitCost: pItem.landedUnitCost ?? Math.round((pItem.rate ?? 0) / upp),
       taxableAmount: lineTaxable,
       taxAmount: lineTax,
       cgst: lineCgst,
@@ -248,7 +269,7 @@ export async function createPurchaseReturn(
       totalAmount: comp.totalAmount,
     });
 
-    // Deduct stock
+    // Deduct canonical base units from stock (qty packs * unitsPerPack)
     await recordStockMovement({
       tx,
       tenantId: ctx.tenantId,
@@ -256,7 +277,7 @@ export async function createPurchaseReturn(
       batchId: comp.batchId,
       medicineId: comp.medicineId,
       type: "purchase_return",
-      qtyChange: -comp.qty,
+      qtyChange: -comp.baseQty,
       unitCost: comp.unitCost,
       refType: "purchase_return",
       refId: returnRecord.id,
