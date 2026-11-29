@@ -3,9 +3,10 @@ import { db, schema } from "@/server/db";
 import { eq, and } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { queryComplianceRegister, type StatutoryRegisterType } from "@/server/domain/compliance";
 import { PrintWatermark } from "@/app/components/PrintWatermark";
+import { PrintRegisterButton } from "./PrintRegisterButton";
 
 const REGISTER_CONFIGS: Record<
   string,
@@ -166,22 +167,9 @@ export default async function PrintRegisterPage({
           <span className="text-xs text-neutral-500 font-mono">
             Period: {fromDate} → {toDate || "Present"} ({records.length} records)
           </span>
-          <button
-            onClick={undefined}
-            // Client trigger via embedded script or standard window.print
-            className="flex items-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-semibold text-sm shadow-sm transition-all cursor-pointer"
-            id="print-btn"
-          >
-            <Printer className="w-4 h-4 mr-1.5" /> Print Register
-          </button>
+          <PrintRegisterButton />
         </div>
       </div>
-
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `document.getElementById('print-btn')?.addEventListener('click', function() { window.print(); });`,
-        }}
-      />
 
       {/* Printable Sheet */}
       <div
