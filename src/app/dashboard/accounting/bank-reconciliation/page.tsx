@@ -7,10 +7,19 @@ export const metadata = {
   title: "Bank Reconciliation — MediFlow",
 };
 
-export default async function BankReconciliationPage() {
+export default async function BankReconciliationPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ statementId?: string }>;
+}) {
   await requirePagePermission("accounting.view");
+  const resolved = searchParams ? await searchParams : {};
   const statements = await getBankStatements();
-  const selectedStatementId = statements[0]?.id;
+  const requestedId = resolved.statementId?.trim();
+  const selectedStatementId =
+    (requestedId && statements.find((s) => s.id === requestedId)?.id) ||
+    statements[0]?.id ||
+    "";
 
   const [lines, candidatePayments] = await Promise.all([
     selectedStatementId ? getStatementLines(selectedStatementId) : Promise.resolve([]),
@@ -29,6 +38,7 @@ export default async function BankReconciliationPage() {
         initialStatements={statements}
         initialLines={lines}
         candidatePayments={candidatePayments}
+        initialSelectedStatementId={selectedStatementId}
       />
     </div>
   );

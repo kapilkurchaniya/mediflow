@@ -245,19 +245,44 @@ export function Sidebar({
         <div
           className={clsx(
             "flex items-center rounded-md py-1.5 transition-colors",
-            isCollapsed ? "justify-center px-0" : "gap-2 px-1.5"
+            isCollapsed ? "flex-col justify-center gap-1.5 px-0" : "gap-2 px-1.5"
           )}
         >
-          <span
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-800"
-            data-tooltip-title={userName}
-            data-tooltip={`Signed in as ${userEmail}`}
-            data-tooltip-placement="right"
-          >
-            {letters || "U"}
-          </span>
-          {!isCollapsed && (
+          {isCollapsed ? (
             <>
+              <Link
+                href="/dashboard/settings/profile"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-800 hover:ring-2 hover:ring-brand-300"
+                data-tooltip-title={userName}
+                data-tooltip={`My Profile & Security (${userEmail})`}
+                data-tooltip-placement="right"
+                aria-label="My profile"
+              >
+                {letters || "U"}
+              </Link>
+              <form action={logoutAction}>
+                <button
+                  type="submit"
+                  className="btn btn-ghost btn-icon h-7 w-7 text-ink-400 hover:text-red-600"
+                  aria-label="Sign out"
+                  data-tooltip-title="Sign Out"
+                  data-tooltip="End your current session and return to the login screen."
+                  data-tooltip-placement="right"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <span
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-800"
+                data-tooltip-title={userName}
+                data-tooltip={`Signed in as ${userEmail}`}
+                data-tooltip-placement="right"
+              >
+                {letters || "U"}
+              </span>
               <Link
                 href="/dashboard/settings/profile"
                 className="min-w-0 flex-1 rounded hover:bg-ink-50"

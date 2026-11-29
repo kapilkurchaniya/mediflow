@@ -6,6 +6,7 @@ import { formatINR } from "@/lib/format";
 import { Landmark, CheckCircle2, AlertTriangle, ShieldCheck, Wallet } from "lucide-react";
 import { format } from "date-fns";
 import { requirePagePermission } from "@/server/rbac";
+import { AsOfDatePicker } from "./AsOfDatePicker";
 
 export const metadata = {
   title: "Balance Sheet | MediFlow Accounting",
@@ -19,7 +20,8 @@ export default async function BalanceSheetPage({
 }) {
   await requirePagePermission("accounting.view");
   const params = await searchParams;
-  const asOf = params.to || format(new Date(), "yyyy-MM-dd");
+  const todayIst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const asOf = params.to && /^\d{4}-\d{2}-\d{2}$/.test(params.to) ? params.to : todayIst;
 
   const report = await getBalanceSheetReport(asOf);
   const { assets, liabilities, equity, totalLiabilitiesAndEquity, isBalanced, asOfDate } = report;
@@ -31,6 +33,7 @@ export default async function BalanceSheetPage({
       description={`Statement of Financial Position as of ${format(new Date(asOfDate), "d MMMM yyyy")}.`}
       backHref="/dashboard/accounting"
       backLabel="Back to Accounting Overview"
+      actions={<AsOfDatePicker asOf={asOf} todayIst={todayIst} />}
       kpiRow={
         <>
           <StatCard
