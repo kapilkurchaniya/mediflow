@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Building2,
   Upload,
@@ -14,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  getBankStatements,
+  getStatementLines,
   uploadBankStatement,
   runAutoMatch,
   manualMatchLine,
@@ -68,16 +71,20 @@ export function BankReconciliationClient({
   initialStatements,
   initialLines,
   candidatePayments,
+  initialSelectedStatementId,
 }: {
   initialStatements: Statement[];
   initialLines: StatementLine[];
   candidatePayments: CandidatePayment[];
+  initialSelectedStatementId?: string;
 }) {
+  const router = useRouter();
   const [statements, setStatements] = useState(initialStatements);
   const [selectedStatementId, setSelectedStatementId] = useState<string>(
-    initialStatements[0]?.id || ""
+    initialSelectedStatementId || initialStatements[0]?.id || ""
   );
   const [lines, setLines] = useState(initialLines);
+  const [switchingStatement, setSwitchingStatement] = useState(false);
   const [filter, setFilter] = useState<"all" | "matched" | "unmatched">("all");
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploadPending, setUploadPending] = useState(false);
@@ -103,6 +110,24 @@ export function BankReconciliationClient({
   const totalDebits = lines.reduce((acc, l) => acc + (l.line.debit || 0), 0);
   const totalCredits = lines.reduce((acc, l) => acc + (l.line.credit || 0), 0);
 
+  const handleStatementChange = async (nextId: string) => {
+    setSelectedStatementId(nextId);
+    setBannerNotice(null);
+    setSwitchingStatement(true);
+    try {
+      const nextLines = nextId ? await getStatementLines(nextId) : [];
+      setLines(nextLines);
+      router.replace(
+        nextId
+          ? `/dashboard/accounting/bank-reconciliation?statementId=${encodeURIComponent(nextId)}`
+          : "/dashboard/accounting/bank-reconciliation",
+        { scroll: false }
+      );
+    } finally {
+      setSwitchingStatement(false);
+    }
+  };
+
   const handleUpload = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setUploadPending(true);
@@ -115,7 +140,12 @@ export function BankReconciliationClient({
       setUploadError(res.error);
     } else {
       setShowUploadModal(false);
-      window.location.reload();
+      const updatedStatements = await getBankStatements();
+      setStatements(updatedStatements);
+      const newestId = updatedStatements[0]?.id || "";
+      setSelectedStatementId(newestId);
+      setLines(newestId ? await getStatementLines(newestId) : []);
+      router.refresh();
     }
     setUploadPending(false);
   };
@@ -130,7 +160,8 @@ export function BankReconciliationClient({
       setBannerNotice(`Error: ${res.error}`);
     } else if ("matched" in res) {
       setBannerNotice(`Auto-reconciliation complete: ${res.matched} additional transactions matched.`);
-      window.location.reload();
+      setLines(await getStatementLines(selectedStatementId));
+      router.refresh();
     }
     setAutoMatchPending(false);
   };
@@ -173,7 +204,7 @@ export function BankReconciliationClient({
     <div className="space-y-6">
       {/* Top action / Statement selector */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Building2 className="h-6 w-6 text-primary-600 shrink-0" />
           <div>
             <h2 className="text-base font-semibold text-ink-900">
@@ -183,6 +214,22 @@ export function BankReconciliationClient({
               Statement Date: {activeStatement?.statementDate || "N/A"}
             </span>
           </div>
+          {statements.length > 0 && (
+            <select
+              aria-label="Select bank statement"
+              value={selectedStatementId}
+              disabled={switchingStatement}
+              onChange={(e) => handleStatementChange(e.target.value)}
+              className="select select-sm text-xs max-w-xs"
+            >
+              {statements.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.bankName} (...{st.accountNo.slice(-4)}) · {st.statementDate}
+                  {st.uploadFileName ? ` · ${st.uploadFileName}` : ""}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

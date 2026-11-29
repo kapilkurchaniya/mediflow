@@ -9,6 +9,7 @@ import {
   ExternalLink,
   IndianRupee,
   MessageSquare,
+  Pencil,
   Search,
   Users,
   Wallet,
@@ -16,6 +17,7 @@ import {
 import { formatINR, formatISTDate } from "@/lib/format";
 import { actionError } from "@/lib/action-result";
 import { recordReceipt } from "@/app/actions/payments";
+import { updateCustomerCreditLimitAction } from "@/app/actions/customers";
 import { getCustomerUdhaarHistoryAction } from "@/app/actions/customer-credit";
 import { buildWhatsAppDeepLink } from "@/lib/comms/whatsapp-link";
 
@@ -60,6 +62,9 @@ export function UdhaarClient({ initial }: { initial: DashboardData }) {
   const [note, setNote] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [editingLimit, setEditingLimit] = useState(false);
+  const [limitDraftRs, setLimitDraftRs] = useState("");
+  const [limitSaving, setLimitSaving] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const loadCustomer = async (id: string) => {
@@ -67,6 +72,7 @@ export function UdhaarClient({ initial }: { initial: DashboardData }) {
     setLoadingHistory(true);
     setErrorMsg(null);
     setPartialInputs({});
+    setEditingLimit(false);
     try {
       const data = await getCustomerUdhaarHistoryAction(id);
       setHistory(data);
@@ -108,7 +114,7 @@ export function UdhaarClient({ initial }: { initial: DashboardData }) {
       const res = await recordReceipt({
         customerId: history.customer.id,
         method,
-        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
         note: note.trim() || label,
         bills,
       });
@@ -281,6 +287,86 @@ export function UdhaarClient({ initial }: { initial: DashboardData }) {
                       {formatINR(history.totals.totalPurchasedPaise)} · Paid:{" "}
                       {formatINR(history.totals.totalPaidPaise)}
                     </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-semibold text-ink-600">
+                        Credit Limit:{" "}
+                        <span className="font-mono text-ink-900">
+                          {(history.customer.creditLimit ?? 0) > 0
+                            ? formatINR(history.customer.creditLimit ?? 0)
+                            : "₹0.00 (No Credit)"}
+                        </span>
+                      </span>
+                      {!editingLimit ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLimitDraftRs(
+                              history.customer.creditLimit
+                                ? String(history.customer.creditLimit / 100)
+                                : "500",
+                            );
+                            setErrorMsg(null);
+                            setEditingLimit(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-900 underline"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit Limit
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-ink-500 font-mono">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={limitDraftRs}
+                            onChange={(e) => setLimitDraftRs(e.target.value)}
+                            className="input input-sm !py-0.5 !px-2 w-24 text-xs font-mono"
+                            aria-label="Edit customer credit limit in rupees"
+                          />
+                          <button
+                            type="button"
+                            disabled={limitSaving}
+                            onClick={async () => {
+                              const parsed = Number(limitDraftRs);
+                              if (!Number.isFinite(parsed) || parsed < 0) {
+                                setErrorMsg("Enter a valid credit limit amount (₹0 or above).");
+                                return;
+                              }
+                              setLimitSaving(true);
+                              setErrorMsg(null);
+                              try {
+                                const res = await updateCustomerCreditLimitAction(history.customer.id, parsed);
+                                if (res.error) {
+                                  setErrorMsg(res.error);
+                                } else {
+                                  const nextPaise = res.creditLimit ?? Math.round(parsed * 100);
+                                  setHistory((prev) =>
+                                    prev
+                                      ? { ...prev, customer: { ...prev.customer, creditLimit: nextPaise } }
+                                      : prev,
+                                  );
+                                  setEditingLimit(false);
+                                  setStatusMsg(`Updated credit limit to ${formatINR(nextPaise)}`);
+                                }
+                              } finally {
+                                setLimitSaving(false);
+                              }
+                            }}
+                            className="btn btn-primary btn-xs"
+                          >
+                            {limitSaving ? "Saving…" : "Save"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingLimit(false)}
+                            className="btn btn-ghost btn-xs"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="text-right">
                     <div className="text-[11px] text-ink-500 uppercase font-semibold">Pending Balance</div>

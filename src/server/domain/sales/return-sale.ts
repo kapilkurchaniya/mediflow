@@ -234,6 +234,13 @@ export async function returnSale(
     );
   }
 
+  if (parsed.refundMethod === "credit_note" && !sale.customerId) {
+    throw new DomainError(
+      "INVALID_REFUND_METHOD",
+      "Customer ledger credit note requires a linked customer on the original sale.",
+    );
+  }
+
   // 2. Lock sale items
   const saleItems = await tx
     .select()
@@ -375,6 +382,9 @@ export async function returnSale(
     .update(schema.sales)
     .set({
       returnedAmount: sql`COALESCE(${schema.sales.returnedAmount}, 0) + ${totalAmount}`,
+      ...(parsed.refundMethod === "credit_note"
+        ? { creditAmount: sql`GREATEST(COALESCE(${schema.sales.creditAmount}, 0) - ${totalAmount}, 0)` }
+        : {}),
     })
     .where(eq(schema.sales.id, sale.id));
 

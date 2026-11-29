@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { schema } from "@/server/db";
 import type { SequenceRolloverPreview, YearEndReadinessResult } from "@/server/domain/accounting-year-end";
 import { generateDraftSnapshotAction, finalizeYearEndSnapshotAction, overrideNrvAction, exportYearEndCsvAction } from "@/app/actions/year-end";
@@ -19,6 +20,7 @@ interface Props {
 export function YearEndClient({
   stores, selectedStoreId, currentFy, initialSequencePreview, initialReadiness, initialSnapshots, initialItems, isOwner,
 }: Props) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"valuation" | "readiness" | "sequences">("valuation");
   const [storeId, setStoreId] = useState(selectedStoreId);
   const [fiscalYear, setFiscalYear] = useState(currentFy);
@@ -32,11 +34,25 @@ export function YearEndClient({
 
   const snap = snapshots.find((s) => s.fiscalYear === fiscalYear) ?? snapshots[0];
 
+  function navigatePeriod(nextStoreId: string, nextFy: string) {
+    const params = new URLSearchParams();
+    if (nextStoreId) params.set("storeId", nextStoreId);
+    if (nextFy.trim()) params.set("fy", nextFy.trim());
+    startTransition(() => {
+      router.push(`/dashboard/accounting/year-end?${params.toString()}`);
+    });
+  }
+
   function handleDraft() {
     startTransition(async () => {
       setMsg(null);
       const res = await generateDraftSnapshotAction(storeId, fiscalYear);
-      if (res.success) { window.location.reload(); } else { setMsg({ text: res.error ?? "Failed draft", error: true }); }
+      if (res.success) {
+        setMsg({ text: `Draft valuation updated for FY ${fiscalYear}.` });
+        router.refresh();
+      } else {
+        setMsg({ text: res.error ?? "Failed draft", error: true });
+      }
     });
   }
 
@@ -45,7 +61,12 @@ export function YearEndClient({
     startTransition(async () => {
       setMsg(null);
       const res = await finalizeYearEndSnapshotAction(storeId, fiscalYear);
-      if (res.success) { window.location.reload(); } else { setMsg({ text: res.error ?? "Failed finalize", error: true }); }
+      if (res.success) {
+        setMsg({ text: `FY ${fiscalYear} finalized.` });
+        router.refresh();
+      } else {
+        setMsg({ text: res.error ?? "Failed finalize", error: true });
+      }
     });
   }
 
@@ -79,10 +100,39 @@ export function YearEndClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
         <div className="flex items-center gap-3">
-          <select value={storeId} onChange={(e) => setStoreId(e.target.value)} className="rounded-lg border border-border bg-background px-3 py-2 text-sm">
+          <select
+            value={storeId}
+            onChange={(e) => {
+              const next = e.target.value;
+              setStoreId(next);
+              navigatePeriod(next, fiscalYear);
+            }}
+            className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+          >
             {stores.map((s) => (<option key={s.id} value={s.id}>{s.name} ({s.code})</option>))}
           </select>
-          <input type="text" value={fiscalYear} onChange={(e) => setFiscalYear(e.target.value)} className="w-32 rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+          <input
+            type="text"
+            value={fiscalYear}
+            onChange={(e) => setFiscalYear(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && /^\d{4}-\d{2}$/.test(fiscalYear.trim())) {
+                navigatePeriod(storeId, fiscalYear);
+              }
+            }}
+            placeholder="YYYY-YY"
+            className="w-28 rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono"
+          />
+          {fiscalYear.trim() !== currentFy && /^\d{4}-\d{2}$/.test(fiscalYear.trim()) && (
+            <button
+              type="button"
+              onClick={() => navigatePeriod(storeId, fiscalYear)}
+              disabled={isPending}
+              className="rounded-lg border border-border px-2.5 py-2 text-xs font-medium hover:bg-accent"
+            >
+              Load FY
+            </button>
+          )}
           {snap && (
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${snap.status === "finalized" ? "bg-emerald-500/10 text-emerald-400" : "bg-amber-500/10 text-amber-400"}`}>
               {snap.status}

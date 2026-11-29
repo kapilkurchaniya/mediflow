@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildEInvoicePayload,
+  cancelEWayBillForDocument,
   mapToGstUqc,
   formatGstDate,
 } from "@/server/domain/e-invoice";
+import { schema } from "@/server/db";
 
 describe("E-Invoice Payload Builder (NIC Schema v1.03 Compliance)", () => {
   describe("mapToGstUqc", () => {
@@ -90,14 +92,40 @@ describe("E-Invoice Payload Builder (NIC Schema v1.03 Compliance)", () => {
         },
       ];
 
+      const mockCustomer = {
+        name: "Apex Pharma Distributors",
+        address: "Plot 12, Pharma Hub, Ahmedabad, Gujarat 380015",
+      };
+
       const mockDb = {
         select: vi.fn().mockImplementation(() => ({
-          from: vi.fn().mockImplementation((_table: unknown) => {
+          from: vi.fn().mockImplementation((table: unknown) => {
+            if (table === schema.gstDocuments) {
+              return { where: vi.fn().mockResolvedValue([mockGstDoc]) };
+            }
+            if (table === schema.stores) {
+              return { where: vi.fn().mockResolvedValue([mockStore]) };
+            }
+            if (table === schema.tenants) {
+              return { where: vi.fn().mockResolvedValue([mockTenant]) };
+            }
+            if (table === schema.sales) {
+              return {
+                innerJoin: vi.fn().mockReturnValue({
+                  where: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockResolvedValue([mockCustomer]),
+                  }),
+                }),
+              };
+            }
+            if (table === schema.customers) {
+              return {
+                where: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockResolvedValue([mockCustomer]),
+                }),
+              };
+            }
             return {
-              where: vi.fn().mockImplementation(() => {
-                // Return appropriate mock data based on query structure
-                return Promise.resolve([mockGstDoc]);
-              }),
               leftJoin: vi.fn().mockReturnValue({
                 where: vi.fn().mockResolvedValue(mockSaleItems),
               }),
@@ -105,28 +133,6 @@ describe("E-Invoice Payload Builder (NIC Schema v1.03 Compliance)", () => {
           }),
         })),
       } as unknown as Parameters<typeof buildEInvoicePayload>[0];
-
-      // Mock sequence of selects: doc -> store -> tenant -> saleItems
-      let selectCount = 0;
-      mockDb.select = vi.fn().mockImplementation(() => ({
-        from: vi.fn().mockImplementation(() => {
-          selectCount++;
-          if (selectCount === 1) {
-            return { where: vi.fn().mockResolvedValue([mockGstDoc]) };
-          }
-          if (selectCount === 2) {
-            return { where: vi.fn().mockResolvedValue([mockStore]) };
-          }
-          if (selectCount === 3) {
-            return { where: vi.fn().mockResolvedValue([mockTenant]) };
-          }
-          return {
-            leftJoin: vi.fn().mockReturnValue({
-              where: vi.fn().mockResolvedValue(mockSaleItems),
-            }),
-          };
-        }),
-      }));
 
       const payload = await buildEInvoicePayload(mockDb, {
         gstDocumentId: "gst-doc-1",
@@ -141,6 +147,9 @@ describe("E-Invoice Payload Builder (NIC Schema v1.03 Compliance)", () => {
       // Seller & Buyer details
       expect(payload.sellerDetails.gstin).toBe("27GSPTE0985F1Z5");
       expect(payload.buyerDetails.gstin).toBe("24AAACC1206D1ZM");
+      expect(payload.buyerDetails.address).toBe("Plot 12, Pharma Hub, Ahmedabad, Gujarat 380015");
+      expect(payload.buyerDetails.location).toBe("Gujarat");
+      expect(payload.buyerDetails.pincode).toBe("380015");
 
       // Item & Pharma batch details
       expect(payload.itemList.length).toBe(1);
@@ -159,6 +168,100 @@ describe("E-Invoice Payload Builder (NIC Schema v1.03 Compliance)", () => {
       expect(payload.valueDetails.igstValue).toBe(120);
       expect(payload.valueDetails.totalInvoiceValue).toBe(1120);
       expect(payload.valueDetails.roundOff).toBe(0);
+    });
+
+    it("throws clear configuration error when both store and tenant GSTIN are missing", async () => {
+      const mockGstDoc = {
+        id: "gst-doc-2",
+        tenantId: "tenant-1",
+        storeId: "store-1",
+        docType: "invoice",
+        docNo: "INV-001",
+        docDate: new Date().toISOString().slice(0, 10),
+        supplyType: "B2B",
+        partyGstin: "24AAACC1206D1ZM",
+        partyName: "Apex Pharma",
+        partyStateCode: "24",
+      };
+
+      const mockDb = {
+        select: vi.fn().mockImplementation(() => ({
+          from: vi.fn().mockImplementation((table: unknown) => {
+            if (table === schema.gstDocuments) {
+              return { where: vi.fn().mockResolvedValue([mockGstDoc]) };
+            }
+            if (table === schema.stores) {
+              return { where: vi.fn().mockResolvedValue([{ id: "store-1", gstin: null }]) };
+            }
+            return { where: vi.fn().mockResolvedValue([{ id: "tenant-1", gstin: null }]) };
+          }),
+        })),
+      } as unknown as Parameters<typeof buildEInvoicePayload>[0];
+
+      await expect(
+        buildEInvoicePayload(mockDb, { gstDocumentId: "gst-doc-2", tenantId: "tenant-1" })
+      ).rejects.toThrow("Store or Tenant GSTIN is not configured");
+    });
+  });
+
+  describe("cancelEWayBillForDocument", () => {
+    it("clears E-Way Bill credentials without marking the underlying invoice as cancelled", async () => {
+      let updatePayload: Record<string, unknown> | undefined;
+      const insertedLogs: Record<string, unknown>[] = [];
+
+      const mockDoc = {
+        id: "gst-doc-3",
+        tenantId: "tenant-1",
+        storeId: "store-1",
+        status: "active",
+        eWayBillNo: "141000123456",
+        eWayBillDate: new Date(),
+        refType: "sale",
+        refId: "sale-1",
+      };
+
+      const mockDb = {
+        select: vi.fn().mockImplementation(() => ({
+          from: vi.fn().mockImplementation(() => ({
+            where: vi.fn().mockResolvedValue([mockDoc]),
+          })),
+        })),
+        update: vi.fn().mockImplementation(() => ({
+          set: vi.fn().mockImplementation((val: Record<string, unknown>) => {
+            updatePayload = val;
+            return {
+              where: vi.fn().mockImplementation(() => ({
+                returning: vi.fn().mockResolvedValue([{ ...mockDoc, ...val }]),
+              })),
+            };
+          }),
+        })),
+        insert: vi.fn().mockImplementation(() => ({
+          values: vi.fn().mockImplementation((val: Record<string, unknown>) => {
+            insertedLogs.push(val);
+            return Promise.resolve();
+          }),
+        })),
+      } as unknown as Parameters<typeof cancelEWayBillForDocument>[0];
+
+      const mockProvider = {
+        cancelEWayBill: vi.fn().mockResolvedValue({ success: true }),
+      } as unknown as NonNullable<Parameters<typeof cancelEWayBillForDocument>[1]["provider"]>;
+
+      const res = await cancelEWayBillForDocument(mockDb, {
+        gstDocumentId: "gst-doc-3",
+        tenantId: "tenant-1",
+        reasonCode: "3",
+        remarks: "Order cancelled at dock",
+        provider: mockProvider,
+      });
+
+      expect(res.success).toBe(true);
+      expect(updatePayload?.status).toBeUndefined();
+      expect(updatePayload?.eWayBillNo).toBeNull();
+      expect(updatePayload?.eWayBillValidTill).toBeNull();
+      expect(res.document.status).toBe("active");
+      expect(insertedLogs[0]?.action).toBe("cancel_eway_bill");
     });
   });
 });

@@ -5,6 +5,8 @@ import { PageHeader, SearchForm, EmptyState, Avatar, TableWrapper } from "@/app/
 import { formatINR, formatNumber } from "@/lib/format";
 import { requirePagePermission, can } from "@/server/rbac";
 import { Pagination } from "@/app/components/Pagination";
+import { EditCustomerButton } from "./_components/EditCustomerButton";
+import { ApplyDefaultCreditLimitButton } from "./_components/ApplyDefaultCreditLimitButton";
 
 export const metadata = { title: "Customers" };
 
@@ -24,6 +26,7 @@ export default async function CustomersPage({
     getCustomers(q, PAGE_SIZE, offset),
     getCustomersCount(q),
   ]);
+  const hasZeroLimitCustomers = customers.some((c) => (c.creditLimit ?? 0) === 0);
 
   return (
     <div className="page space-y-6">
@@ -31,7 +34,8 @@ export default async function CustomersPage({
         title="Customers"
         description="Patients and accounts with contact details and credit limits."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && hasZeroLimitCustomers && <ApplyDefaultCreditLimitButton />}
             <Link href="/dashboard/customers/credit" className="btn btn-secondary">
               Udhaar &amp; Dues
             </Link>
@@ -99,6 +103,7 @@ export default async function CustomersPage({
                       </td>
                       <td className="text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {canManage && <EditCustomerButton customer={c} />}
                           <Link
                             href={`/dashboard/customers/${c.id}/privacy`}
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-600 hover:text-ink-900 border border-ink-200 dark:border-ink-800 px-2 py-0.5 rounded hover:bg-ink-50 dark:hover:bg-ink-900"

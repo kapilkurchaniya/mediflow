@@ -1,7 +1,7 @@
 "use server";
 
 import { db, schema } from "@/server/db";
-import { eq, and, asc, desc, gt, gte, lte, ilike, sql, inArray, ne } from "drizzle-orm";
+import { eq, and, asc, desc, gt, gte, lte, ilike, sql, inArray, ne, isNotNull } from "drizzle-orm";
 import { checkPermission, requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
 import { format } from "date-fns";
@@ -29,6 +29,7 @@ export async function getSales(dateFrom?: string | null, dateTo?: string | null,
     eq(schema.sales.tenantId, ctx.tenantId),
     eq(schema.sales.storeId, ctx.storeId),
     ne(schema.sales.status, "held"),
+    isNotNull(schema.sales.invoiceNo),
   ];
 
   // Apply date filters if provided
@@ -192,7 +193,7 @@ export async function createSaleInvoice(
   }
 
   let payments: SalePayment[] = [];
-  if (paymentsInput && paymentsInput.length > 0) {
+  if (paymentsInput !== undefined) {
     for (const p of paymentsInput) {
       if (!Number.isInteger(p.amount) || p.amount < 0) {
         return { error: "Payment amounts must be whole numbers of paise zero or greater." };

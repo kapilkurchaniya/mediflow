@@ -372,6 +372,8 @@ export async function createPurchase(
       )
       .limit(1);
 
+    const effectiveSaleRate = item.saleRate > 0 ? item.saleRate : item.mrp;
+
     if (existingBatch) {
       batchId = existingBatch.id;
       // Update batch purchaseRate to current landed cost and backfill supplier if missing
@@ -380,7 +382,7 @@ export async function createPurchase(
         .set({
           purchaseRate: landedCost,
           mrp: item.mrp,
-          saleRate: item.saleRate,
+          saleRate: effectiveSaleRate,
           expiryDate: item.expiryDate,
           ...(!existingBatch.supplierId ? { supplierId: supplier.id } : {}),
         })
@@ -396,7 +398,7 @@ export async function createPurchase(
           expiryDate: item.expiryDate,
           purchaseRate: landedCost, // landed unit cost
           mrp: item.mrp,
-          saleRate: item.saleRate,
+          saleRate: effectiveSaleRate,
           supplierId: supplier.id,
 
           qtyOnHand: 0,
@@ -507,21 +509,26 @@ export async function createPurchase(
     }
   }
 
-  // 6b. If received against a Purchase Order, update PO received quantities & status
+  // 6b. If received against a Purchase Order, aggregate multi-batch quantities per medicine and atomically increment PO receivedQty
   if (input.purchaseOrderId) {
     const poItems = await tx
       .select()
       .from(schema.purchaseOrderItems)
       .where(eq(schema.purchaseOrderItems.purchaseOrderId, input.purchaseOrderId));
 
+    const receivedByMed = new Map<string, number>();
     for (const item of input.items) {
-      const match = poItems.find((p) => p.medicineId === item.medicineId);
-      if (match) {
-        const totalReceived = (item.qty ?? 0) + (item.freeQty ?? 0);
+      const totalReceived = (item.qty ?? 0) + (item.freeQty ?? 0);
+      receivedByMed.set(item.medicineId, (receivedByMed.get(item.medicineId) ?? 0) + totalReceived);
+    }
+
+    for (const [medicineId, totalReceived] of receivedByMed.entries()) {
+      const match = poItems.find((p) => p.medicineId === medicineId);
+      if (match && totalReceived > 0) {
         await tx
           .update(schema.purchaseOrderItems)
           .set({
-            receivedQty: match.receivedQty + totalReceived,
+            receivedQty: sql`${schema.purchaseOrderItems.receivedQty} + ${totalReceived}`,
           })
           .where(eq(schema.purchaseOrderItems.id, match.id));
       }

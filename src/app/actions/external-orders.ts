@@ -2,13 +2,13 @@
 
 import { db, schema } from "@/server/db";
 import { eq, and, desc, sql } from "drizzle-orm";
-import { requireAuth } from "@/server/auth";
+import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
 
 export async function getExternalOrders(statusFilter?: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.view");
 
-  const conditions = [eq(schema.externalOrders.tenantId, session.tenantId)];
+  const conditions = [eq(schema.externalOrders.tenantId, ctx.tenantId)];
 
   if (statusFilter && statusFilter !== "all") {
     conditions.push(eq(schema.externalOrders.status, statusFilter));
@@ -23,25 +23,25 @@ export async function getExternalOrders(statusFilter?: string) {
 }
 
 export async function getOrderById(orderId: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.view");
 
   const [order] = await db
     .select()
     .from(schema.externalOrders)
-    .where(and(eq(schema.externalOrders.id, orderId), eq(schema.externalOrders.tenantId, session.tenantId)))
+    .where(and(eq(schema.externalOrders.id, orderId), eq(schema.externalOrders.tenantId, ctx.tenantId)))
     .limit(1);
 
   return order || null;
 }
 
 export async function updateOrderStatus(orderId: string, status: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.create");
 
   try {
     await db
       .update(schema.externalOrders)
       .set({ status })
-      .where(and(eq(schema.externalOrders.id, orderId), eq(schema.externalOrders.tenantId, session.tenantId)));
+      .where(and(eq(schema.externalOrders.id, orderId), eq(schema.externalOrders.tenantId, ctx.tenantId)));
 
     revalidatePath("/dashboard/orders");
     revalidatePath(`/dashboard/orders/${orderId}`);
@@ -60,8 +60,8 @@ export async function createExternalOrder(data: {
   notes?: string;
 }) {
   // Session-based action — tenantId comes from the authenticated session only.
-  const { session } = await requireAuth();
-  return createExternalOrderForTenant(session.tenantId, session.storeId, data);
+  const ctx = await requirePermission("sale.create");
+  return createExternalOrderForTenant(ctx.tenantId, ctx.storeId, data);
 }
 
 /**

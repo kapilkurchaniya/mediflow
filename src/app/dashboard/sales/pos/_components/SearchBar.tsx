@@ -361,7 +361,7 @@ export function SearchBar({
                     </td>
                     <td className="text-right">
                       <span className="font-mono font-bold text-emerald-700 text-xs">
-                        {formatINR(batch.saleRate ?? batch.mrp)}
+                        {formatINR(batch.saleRate && batch.saleRate > 0 ? batch.saleRate : batch.mrp)}
                       </span>
                     </td>
                     <td className="text-right">

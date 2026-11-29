@@ -1,7 +1,7 @@
 import { requirePagePermission } from "@/server/rbac";
 import { PageHeader } from "@/app/components/ui";
 import { db, schema } from "@/server/db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import {
   getIndianFiscalYear,
   getSequenceRolloverPreview,
@@ -14,16 +14,33 @@ export const metadata = {
   description: "Indian Pharmacy Year-End Sequence Rollover, 6-tier NRV Closing Stock Valuation, and Audit Readiness.",
 };
 
-export default async function YearEndPage() {
+interface YearEndPageProps {
+  searchParams?: Promise<{ storeId?: string; fy?: string }>;
+}
+
+export default async function YearEndPage({ searchParams }: YearEndPageProps) {
   const ctx = await requirePagePermission("accounting.view");
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+
+  const storeConditions = [eq(schema.stores.tenantId, ctx.tenantId)];
+  if (Array.isArray(ctx.allowedStoreIds) && ctx.allowedStoreIds.length > 0) {
+    storeConditions.push(inArray(schema.stores.id, ctx.allowedStoreIds));
+  }
 
   const stores = await db
     .select({ id: schema.stores.id, name: schema.stores.name, code: schema.stores.code })
     .from(schema.stores)
-    .where(eq(schema.stores.tenantId, ctx.tenantId));
+    .where(and(...storeConditions));
 
-  const activeStoreId = ctx.storeId || stores[0]?.id;
-  const currentFy = getIndianFiscalYear();
+  const requestedStoreId = resolvedSearchParams.storeId?.trim();
+  const activeStoreId =
+    requestedStoreId && stores.some((s) => s.id === requestedStoreId)
+      ? requestedStoreId
+      : stores.find((s) => s.id === ctx.storeId)?.id || stores[0]?.id || "";
+
+  const requestedFy = resolvedSearchParams.fy?.trim();
+  const currentFy =
+    requestedFy && /^\d{4}-\d{2}$/.test(requestedFy) ? requestedFy : getIndianFiscalYear();
 
   let initialSequencePreview = null;
   let initialReadiness = null;
@@ -54,8 +71,9 @@ export default async function YearEndPage() {
       )
       .orderBy(desc(schema.yearEndStockSnapshots.createdAt));
 
-    const latestSnap = initialSnapshots[0];
-    if (latestSnap) {
+    const targetSnap =
+      initialSnapshots.find((s) => s.fiscalYear === currentFy) ?? initialSnapshots[0];
+    if (targetSnap) {
       initialItems = await db
         .select()
         .from(schema.yearEndStockItems)
@@ -63,7 +81,7 @@ export default async function YearEndPage() {
           and(
             eq(schema.yearEndStockItems.tenantId, ctx.tenantId),
             eq(schema.yearEndStockItems.storeId, activeStoreId),
-            eq(schema.yearEndStockItems.snapshotId, latestSnap.id),
+            eq(schema.yearEndStockItems.snapshotId, targetSnap.id),
           ),
         )
         .limit(100);
@@ -80,6 +98,7 @@ export default async function YearEndPage() {
       />
 
       <YearEndClient
+        key={`${activeStoreId}:${currentFy}`}
         stores={stores}
         selectedStoreId={activeStoreId}
         currentFy={currentFy}

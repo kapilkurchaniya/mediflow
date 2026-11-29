@@ -185,7 +185,10 @@ export async function allocateFefoBatches(
 
       const isOverride = earlierBatches.length > 0;
       allocatedStockMap.set(explicitBatch.id, previouslyAllocated + baseQty);
-      const saleRate = clampMrp(explicitBatch.saleRate ?? explicitBatch.mrp ?? 0, explicitBatch.mrp);
+      const saleRate = clampMrp(
+        explicitBatch.saleRate && explicitBatch.saleRate > 0 ? explicitBatch.saleRate : (explicitBatch.mrp ?? 0),
+        explicitBatch.mrp,
+      );
 
       allocatedLines.push({
         batch: explicitBatch,
@@ -246,7 +249,7 @@ export async function allocateFefoBatches(
 
         const slicePackQty = Math.floor(take / upp);
         const sliceLooseQty = take % upp;
-        const saleRate = clampMrp(b.saleRate ?? b.mrp ?? 0, b.mrp);
+        const saleRate = clampMrp(b.saleRate && b.saleRate > 0 ? b.saleRate : (b.mrp ?? 0), b.mrp);
 
         allocatedLines.push({
           batch: b,
@@ -274,7 +277,10 @@ export async function allocateFefoBatches(
         allocatedStockMap.set(fallbackBatch.id, used + remaining);
         const slicePackQty = Math.floor(remaining / upp);
         const sliceLooseQty = remaining % upp;
-        const saleRate = clampMrp(fallbackBatch.saleRate ?? fallbackBatch.mrp ?? 0, fallbackBatch.mrp);
+        const saleRate = clampMrp(
+          fallbackBatch.saleRate && fallbackBatch.saleRate > 0 ? fallbackBatch.saleRate : (fallbackBatch.mrp ?? 0),
+          fallbackBatch.mrp,
+        );
 
         allocatedLines.push({
           batch: fallbackBatch,

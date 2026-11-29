@@ -42,7 +42,7 @@ export function PosModals(props: PosModalsProps) {
   const { state, dispatch, dataSource: ds, refreshMeta, setRevalidationAlert } = props;
 
   const handleHoldBill = async (notes?: string) => {
-    await ds.holdSale({
+    const res = await ds.holdSale({
       customerId: state.customer?.id,
       customerName: state.customer?.name,
       customerPhone: state.customer?.phone,
@@ -59,12 +59,21 @@ export function PosModals(props: PosModalsProps) {
         unitsPerPack: c.unitsPerPack,
         packUnit: c.packUnit,
         looseUnit: c.looseUnit,
-        rate: c.saleRate ?? c.mrp,
+        rate: c.saleRate && c.saleRate > 0 ? c.saleRate : c.mrp,
         mrp: c.mrp,
         discountBp: c.discountBp,
         gstRateBp: c.gstRateBp,
       })),
     });
+    if (!res.success) {
+      setRevalidationAlert({
+        hasIssues: true,
+        hasStockShortage: false,
+        hasExpiredBatches: false,
+        message: res.error || "Failed to park bill. Your cart was preserved.",
+      });
+      return;
+    }
     dispatch({ type: "RESET_SALE" });
     refreshMeta();
   };
@@ -72,10 +81,24 @@ export function PosModals(props: PosModalsProps) {
   const handleResumeBill = async (id: string) => {
     const res = await ds.resumeHeldSale(id);
     if (res.success) {
-      const lines = mapHeldItemsToCartLines(res.payload.items);
+      const lines = mapHeldItemsToCartLines(res.revalidation?.items ?? []);
+      const restoredCustomer =
+        res.customer ??
+        (res.payload.customerId
+          ? {
+              id: res.payload.customerId,
+              name: res.payload.customerName || "Customer",
+              phone: res.payload.customerPhone,
+            }
+          : null);
       dispatch({
         type: "HYDRATE_HELD_SALE",
-        payload: { heldSaleId: id, lines, doctorName: res.payload.doctorName || undefined },
+        payload: {
+          heldSaleId: id,
+          lines,
+          customer: restoredCustomer,
+          doctorName: res.payload.doctorName || undefined,
+        },
       });
       if (res.revalidation?.hasIssues) {
         const issues: string[] = [];
@@ -133,8 +156,10 @@ export function PosModals(props: PosModalsProps) {
       />
 
       <PromiseOrderModal
+        key={`${props.promiseMedicine?.id || "search"}:${state.customer?.id || "walkin"}:${Boolean(props.promiseMedicine)}`}
         isOpen={Boolean(props.promiseMedicine)}
         medicine={props.promiseMedicine}
+        defaultCustomerId={state.customer?.id ?? null}
         defaultCustomerName={state.customer?.name}
         defaultCustomerPhone={state.customer?.phone || ""}
         dataSource={ds}

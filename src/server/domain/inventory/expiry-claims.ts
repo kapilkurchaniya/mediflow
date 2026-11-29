@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { postPurchaseReturnJournalEntry, getOrSeedAccounts } from "@/server/domain/accounting";
 import { postItcReversalJournalEntry } from "@/server/domain/accounting-vouchers";
 import { assertAccountingPeriodOpen } from "@/server/domain/accounting-periods";
+import { recordStockMovement } from "@/server/domain/stock";
 
 export interface QuarantineBatchInput {
   tenantId: string;
@@ -347,14 +348,14 @@ export async function settleSupplierExpiryClaim(
         eq(schema.expiryClaims.storeId, storeId)
       )
     )
-    .limit(1);
+    .for("update");
 
   if (!claim) {
     throw new DomainError("CLAIM_NOT_FOUND", "Expiry claim not found");
   }
 
-  if (claim.status === "settled") {
-    throw new DomainError("ALREADY_SETTLED", "Claim has already been settled");
+  if (claim.status === "settled" || claim.status === "rejected") {
+    throw new DomainError("ALREADY_SETTLED", "Expiry claim has already been settled or written off");
   }
 
   const now = new Date();
@@ -390,13 +391,12 @@ export async function settleSupplierExpiryClaim(
 
       if (existingBatch) {
         targetBatchId = existingBatch.id;
-        await tx
-          .update(schema.batches)
-          .set({
-            qtyOnHand: sql`${schema.batches.qtyOnHand} + ${item.qty}`,
-            status: "active",
-          })
-          .where(eq(schema.batches.id, existingBatch.id));
+        if (existingBatch.status !== "active") {
+          await tx
+            .update(schema.batches)
+            .set({ status: "active" })
+            .where(eq(schema.batches.id, existingBatch.id));
+        }
       } else {
         const [newBatch] = await tx
           .insert(schema.batches)
@@ -410,23 +410,24 @@ export async function settleSupplierExpiryClaim(
             mrp: batch.mrp,
             saleRate: batch.saleRate,
             supplierId: claim.supplierId,
-            qtyOnHand: item.qty,
+            qtyOnHand: 0,
             status: "active",
           })
           .returning({ id: schema.batches.id });
         targetBatchId = newBatch.id;
       }
 
-      await tx.insert(schema.stockMovements).values({
+      await recordStockMovement({
+        tx,
         tenantId,
         storeId,
         batchId: targetBatchId,
         medicineId: item.medicineId,
         type: "purchase",
         qtyChange: item.qty,
-        balanceAfter: item.qty,
         unitCost: item.ratePaise,
         refType: "claim_replacement",
+        refId: claimId,
         note: `Replacement stock for claim ${claim.claimNo}`,
         userId,
       });
@@ -477,9 +478,26 @@ export async function settleSupplierExpiryClaim(
       ]);
     }
 
-    // CGST s.17(5)(h) ITC reversal for written-off expired stock (standard 12% GST = 6% CGST + 6% SGST)
-    const cgstReversal = Math.round((claim.totalPaise * 600) / 10000);
-    const sgstReversal = cgstReversal;
+    // CGST s.17(5)(h) ITC reversal for written-off expired stock computed from actual item GST rates
+    const writtenOffItems = await tx
+      .select({
+        totalPaise: schema.expiryClaimItems.totalPaise,
+        gstRateBp: schema.medicines.gstRateBp,
+      })
+      .from(schema.expiryClaimItems)
+      .innerJoin(schema.medicines, eq(schema.expiryClaimItems.medicineId, schema.medicines.id))
+      .where(eq(schema.expiryClaimItems.claimId, claimId));
+
+    const totalTaxReversal =
+      writtenOffItems.length > 0
+        ? writtenOffItems.reduce(
+            (sum, row) => sum + Math.round(((row.totalPaise ?? 0) * (row.gstRateBp ?? 0)) / 10000),
+            0
+          )
+        : Math.round((claim.totalPaise * 1200) / 10000);
+
+    const cgstReversal = Math.floor(totalTaxReversal / 2);
+    const sgstReversal = totalTaxReversal - cgstReversal;
     if (cgstReversal + sgstReversal > 0) {
       await postItcReversalJournalEntry({
         tx,

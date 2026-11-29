@@ -574,10 +574,22 @@ export function EInvoiceClient({ invoices }: { invoices: GstDocItem[] }) {
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="bg-rose-50 border border-rose-200 rounded-lg p-2.5 text-rose-800 text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-                <span>SIMULATED IRN — NOT A VALID E-INVOICE FOR STATUTORY COMPLIANCE</span>
-              </div>
+              {ewayDoc.einvoiceProvider === "SANDBOX_GSP" ? (
+                <div className="bg-sky-50 border border-sky-200 rounded-lg p-2.5 text-sky-800 text-xs font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-600" />
+                  <span>SANDBOX GSP E-WAY BILL — TEST MODE VIA GST SUVIDHA PROVIDER</span>
+                </div>
+              ) : ewayDoc.einvoiceProvider === "PRODUCTION_GSP" ? (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>LIVE NIC E-WAY BILL — REGISTERED WITH OFFICIAL PORTAL</span>
+                </div>
+              ) : (
+                <div className="bg-rose-50 border border-rose-200 rounded-lg p-2.5 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                  <span>SIMULATED E-WAY BILL — NOT VALID ON NIC PORTAL (SIMULATOR MODE)</span>
+                </div>
+              )}
               <p className="text-ink-500">
                 Generate Part-A and Part-B consignment movement credentials for invoice value of{" "}
                 <span className="font-semibold text-ink-900">{formatINR(ewayDoc.total)}</span>.

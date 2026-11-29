@@ -112,14 +112,17 @@ export async function getPurchaseForReturn(purchaseId: string) {
   return {
     purchase: res.purchase,
     supplier: supplierDisplay,
-    items: items.map((i) => ({
-      ...i.item,
-      medicineName: i.med.name,
-      currentBatchStock: i.batch.qtyOnHand,
-      availableToReturn: Math.min(
-        i.item.qty - (i.item.returnedQty ?? 0),
-        i.batch.qtyOnHand
-      ),
-    })),
+    items: items.map((i) => {
+      const upp = Math.max(1, i.item.unitsPerPack ?? 1);
+      return {
+        ...i.item,
+        medicineName: i.med.name,
+        currentBatchStock: i.batch.qtyOnHand,
+        availableToReturn: Math.min(
+          i.item.qty - (i.item.returnedQty ?? 0),
+          Math.floor(i.batch.qtyOnHand / upp),
+        ),
+      };
+    }),
   };
 }

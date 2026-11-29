@@ -114,22 +114,22 @@ export function CommandPalette() {
           router.push("/dashboard/help");
         },
       },
-      {
-        id: "act-ai",
-        category: "Quick Actions",
-        label: "Ask MediFlow AI Assistant",
-        description: "Live database queries & drug interactions",
-        icon: Sparkles,
-        shortcut: "Ctrl J",
-        action: () => {
-          setCommandOpen(false);
-          // Trigger the AI launcher click
-          const aiBtn = document.querySelector<HTMLButtonElement>(
-            'button[aria-label="Open assistant"]'
-          );
-          if (aiBtn) aiBtn.click();
-        },
-      },
+      ...(permissions.has("ai.use")
+        ? [
+            {
+              id: "act-ai",
+              category: "Quick Actions" as const,
+              label: "Ask MediFlow AI Assistant",
+              description: "Live database queries & drug interactions",
+              icon: Sparkles,
+              shortcut: "Ctrl J",
+              action: () => {
+                setCommandOpen(false);
+                window.dispatchEvent(new CustomEvent("mediflow:open-ai"));
+              },
+            },
+          ]
+        : []),
     ],
     [
       setCommandOpen,

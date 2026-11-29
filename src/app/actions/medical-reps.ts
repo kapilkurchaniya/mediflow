@@ -2,21 +2,21 @@
 
 import { db, schema } from "@/server/db";
 import { eq, and, desc, sql, gte, lte } from "drizzle-orm";
-import { requireAuth } from "@/server/auth";
+import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
 
 export async function getMedicalReps() {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.view");
 
   return db
     .select()
     .from(schema.medicalReps)
-    .where(eq(schema.medicalReps.tenantId, session.tenantId))
+    .where(eq(schema.medicalReps.tenantId, ctx.tenantId))
     .orderBy(schema.medicalReps.name);
 }
 
 export async function createMedicalRep(formData: FormData) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   const name = formData.get("name") as string;
   const phone = formData.get("phone") as string;
@@ -33,7 +33,7 @@ export async function createMedicalRep(formData: FormData) {
     const [rep] = await db
       .insert(schema.medicalReps)
       .values({
-        tenantId: session.tenantId,
+        tenantId: ctx.tenantId,
         name: name.trim(),
         phone: phone?.trim() || null,
         email: email?.trim() || null,
@@ -52,13 +52,13 @@ export async function createMedicalRep(formData: FormData) {
 }
 
 export async function toggleMedicalRepStatus(id: string, currentActive: boolean) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   try {
     await db
       .update(schema.medicalReps)
       .set({ isActive: !currentActive })
-      .where(and(eq(schema.medicalReps.id, id), eq(schema.medicalReps.tenantId, session.tenantId)));
+      .where(and(eq(schema.medicalReps.id, id), eq(schema.medicalReps.tenantId, ctx.tenantId)));
 
     revalidatePath("/dashboard/settings/medical-reps");
     return { success: true };
@@ -72,10 +72,10 @@ export async function getCommissionReport(filters?: {
   fromDate?: string;
   toDate?: string;
 }) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("report.view");
 
   const conditions = [
-    eq(schema.sales.tenantId, session.tenantId),
+    eq(schema.sales.tenantId, ctx.tenantId),
     eq(schema.sales.status, "completed"),
     sql`${schema.sales.medicalRepId} IS NOT NULL`,
   ];

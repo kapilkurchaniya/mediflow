@@ -272,6 +272,9 @@ export async function updateSupplier(supplierId: string, formData: FormData) {
 
     if (!existing) return { error: "Supplier not found" };
 
+    const cleanGstin = gstin?.trim().toUpperCase() || null;
+    const derivedStateCode = stateCode?.trim() || (cleanGstin ? extractStateCodeFromGstin(cleanGstin) : null);
+
     const [updated] = await db
       .update(schema.suppliers)
       .set({
@@ -280,8 +283,8 @@ export async function updateSupplier(supplierId: string, formData: FormData) {
         phone: phone?.trim() || null,
         email: email?.trim() || null,
         address: address?.trim() || null,
-        gstin: gstin?.trim().toUpperCase() || null,
-        stateCode: stateCode?.trim() || null,
+        gstin: cleanGstin,
+        stateCode: derivedStateCode,
         drugLicenseNo: drugLicenseNo?.trim() || null,
         creditDays,
         leadTimeDays,
@@ -299,6 +302,7 @@ export async function updateSupplier(supplierId: string, formData: FormData) {
     });
 
     revalidatePath("/dashboard/suppliers");
+    revalidatePath(`/dashboard/suppliers/${supplierId}`);
     return { success: true };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to update supplier" };

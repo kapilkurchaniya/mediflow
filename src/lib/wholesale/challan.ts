@@ -6,6 +6,7 @@
  */
 export interface WholesaleChallanLine {
   medicineId: string;
+  batchId?: string;
   medicineName: string;
   batchNo: string;
   qty: number;

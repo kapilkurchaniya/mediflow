@@ -174,16 +174,23 @@ export function AIAssistant() {
     setInput("");
   };
 
-  // Global shortcut (Ctrl + J)
+  // Global shortcuts (Ctrl/Cmd + J, Escape to close) and Command Palette open event
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && (e.key === "j" || e.key === "J")) {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "j" || e.key === "J")) {
         e.preventDefault();
         setIsOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setIsOpen(false);
       }
     };
+    const handleOpenEvent = () => setIsOpen(true);
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("mediflow:open-ai", handleOpenEvent);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("mediflow:open-ai", handleOpenEvent);
+    };
   }, []);
 
   // Auto-scroll and event dispatch for POS (AI SDK v7 ToolUIPart)

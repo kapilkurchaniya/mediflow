@@ -273,10 +273,11 @@ export async function createSale(
   const belowCostPolicy = store.settings?.belowCostPolicy ?? "off";
   const hasOverride = can(ctx, "sale.discount_override");
   for (const p of allocatedLines) {
+    const effectiveDiscountBp = Math.max(p.discountBp, customer?.defaultDiscountBp ?? 0);
     const guard = evaluateLinePriceGuard({
       medicineName: p.medicine.name,
       saleRatePaise: p.saleRate,
-      discountBp: p.discountBp,
+      discountBp: effectiveDiscountBp,
       mrpPaise: p.batch.mrp ?? 0,
       costPaise: p.batch.purchaseRate ?? 0,
       belowCostPolicy,
@@ -553,7 +554,7 @@ export async function createSale(
       schemeId: effectiveFreeQty > 0 ? resolvedPricing.schemeId : null,
       mrp: p.batch.mrp,
       rate: p.saleRate,
-      discountBp: p.discountBp,
+      discountBp: Math.max(p.discountBp, customer?.defaultDiscountBp ?? 0),
       discountAmount: res.discount,
       taxableAmount: res.taxable,
       gstRateBp: p.medicine.gstRateBp,

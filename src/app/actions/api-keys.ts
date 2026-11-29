@@ -3,7 +3,7 @@
 import "server-only";
 import { db, schema } from "@/server/db";
 import { eq, and, isNull } from "drizzle-orm";
-import { requireAuth } from "@/server/auth";
+import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
 import { generateRawKey, hashKey } from "@/server/api-auth";
 import { z } from "zod";
@@ -19,7 +19,7 @@ const createKeySchema = z.object({
  * Returns masked data only — no key hashes, no raw keys.
  */
 export async function listApiKeys() {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   const keys = await db
     .select({
@@ -33,7 +33,7 @@ export async function listApiKeys() {
     .from(schema.apiKeys)
     .where(
       and(
-        eq(schema.apiKeys.tenantId, session.tenantId),
+        eq(schema.apiKeys.tenantId, ctx.tenantId),
         isNull(schema.apiKeys.revokedAt),
       ),
     );
@@ -46,7 +46,7 @@ export async function listApiKeys() {
  * Returns the raw key ONCE — it is not stored and cannot be recovered.
  */
 export async function createApiKey(formData: FormData) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   const rawScopes = formData.getAll("scopes") as string[];
   const input = {
@@ -67,13 +67,20 @@ export async function createApiKey(formData: FormData) {
     const [key] = await db
       .insert(schema.apiKeys)
       .values({
-        tenantId: session.tenantId,
+        tenantId: ctx.tenantId,
         storeId: parsed.data.storeId || null,
         name: parsed.data.name.trim(),
         keyHash,
         scopes: parsed.data.scopes,
       })
-      .returning({ id: schema.apiKeys.id, name: schema.apiKeys.name });
+      .returning({
+        id: schema.apiKeys.id,
+        name: schema.apiKeys.name,
+        scopes: schema.apiKeys.scopes,
+        storeId: schema.apiKeys.storeId,
+        lastUsedAt: schema.apiKeys.lastUsedAt,
+        createdAt: schema.apiKeys.createdAt,
+      });
 
     revalidatePath("/dashboard/settings/api-keys");
 
@@ -89,7 +96,7 @@ export async function createApiKey(formData: FormData) {
  * Validates the key belongs to the current tenant before revoking.
  */
 export async function revokeApiKey(keyId: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   try {
     const result = await db
@@ -98,7 +105,7 @@ export async function revokeApiKey(keyId: string) {
       .where(
         and(
           eq(schema.apiKeys.id, keyId),
-          eq(schema.apiKeys.tenantId, session.tenantId),
+          eq(schema.apiKeys.tenantId, ctx.tenantId),
           isNull(schema.apiKeys.revokedAt),
         ),
       )

@@ -20,18 +20,20 @@ import {
   ArrowDownLeft,
 } from "lucide-react";
 import type { SupplierLedgerSummary } from "@/server/domain/suppliers";
+import { EditSupplierButton } from "./EditSupplierButton";
 
 interface SupplierDetailClientProps {
   summary: SupplierLedgerSummary;
+  canManage?: boolean;
 }
 
-export function SupplierDetailClient({ summary }: SupplierDetailClientProps) {
+export function SupplierDetailClient({ summary, canManage = false }: SupplierDetailClientProps) {
   const [activeTab, setActiveTab] = useState<"ledger" | "purchases" | "returns" | "payments">("ledger");
 
   const { supplier, entries, openingBalance, totalPurchases, totalReturns, totalPayments, closingBalance } = summary;
 
   const purchases = entries.filter((e) => e.type === "purchase");
-  const returns = entries.filter((e) => e.type === "purchase_return");
+  const returns = entries.filter((e) => e.type === "purchase_return" || e.type === "expiry_claim");
   const payments = entries.filter((e) => e.type === "payment");
 
   return (
@@ -52,6 +54,7 @@ export function SupplierDetailClient({ summary }: SupplierDetailClientProps) {
               <ArrowLeft className="h-4 w-4" />
               All Suppliers
             </Link>
+            {canManage && <EditSupplierButton supplier={supplier} />}
             <Link
               href={`/dashboard/purchases/new`}
               className="btn btn-secondary inline-flex items-center gap-1.5 text-xs"
@@ -280,6 +283,11 @@ export function SupplierDetailClient({ summary }: SupplierDetailClientProps) {
                               Debit Note
                             </span>
                           )}
+                          {entry.type === "expiry_claim" && (
+                            <span className="badge bg-purple-100 text-purple-800 dark:bg-purple-950/40 dark:text-purple-300 font-medium text-[11px]">
+                              Expiry Claim
+                            </span>
+                          )}
                           {entry.type === "payment" && (
                             <span className="badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 font-medium text-[11px]">
                               Payment Out
@@ -302,6 +310,13 @@ export function SupplierDetailClient({ summary }: SupplierDetailClientProps) {
                           ) : entry.type === "purchase_return" ? (
                             <Link
                               href={`/dashboard/purchases/returns/${entry.id}`}
+                              className="text-primary hover:underline"
+                            >
+                              {entry.voucherNo}
+                            </Link>
+                          ) : entry.type === "expiry_claim" ? (
+                            <Link
+                              href="/dashboard/inventory/expiry-claims"
                               className="text-primary hover:underline"
                             >
                               {entry.voucherNo}
@@ -405,28 +420,34 @@ export function SupplierDetailClient({ summary }: SupplierDetailClientProps) {
                   </td>
                 </tr>
               ) : (
-                returns.map((r) => (
-                  <tr key={r.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 font-semibold num text-primary">
-                      <Link href={`/dashboard/purchases/returns/${r.id}`} className="hover:underline">
-                        {r.voucherNo}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{r.date}</td>
-                    <td className="px-4 py-3 text-xs text-foreground">{r.description}</td>
-                    <td className="px-4 py-3 text-right font-semibold num text-emerald-600 dark:text-emerald-400">
-                      {formatINR(r.debit)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/dashboard/purchases/returns/${r.id}`}
-                        className="btn btn-secondary !py-1 !px-2.5 text-xs inline-flex items-center gap-1"
-                      >
-                        View Return
-                      </Link>
-                    </td>
-                  </tr>
-                ))
+                  returns.map((r) => {
+                    const href =
+                      r.type === "expiry_claim"
+                        ? "/dashboard/inventory/expiry-claims"
+                        : `/dashboard/purchases/returns/${r.id}`;
+                    return (
+                      <tr key={r.id} className="hover:bg-muted/20">
+                        <td className="px-4 py-3 font-semibold num text-primary">
+                          <Link href={href} className="hover:underline">
+                            {r.voucherNo}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">{r.date}</td>
+                        <td className="px-4 py-3 text-xs text-foreground">{r.description}</td>
+                        <td className="px-4 py-3 text-right font-semibold num text-emerald-600 dark:text-emerald-400">
+                          {formatINR(r.debit)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            href={href}
+                            className="btn btn-secondary !py-1 !px-2.5 text-xs inline-flex items-center gap-1"
+                          >
+                            {r.type === "expiry_claim" ? "View Claims" : "View Return"}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })
               )}
             </tbody>
           </table>

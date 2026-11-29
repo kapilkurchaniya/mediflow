@@ -48,11 +48,21 @@ export interface RevalidatedHeldItem extends HeldSaleItem {
   isStockShortage: boolean;
   priceChanged: boolean;
   currentRate: number;
+  rxRequired?: boolean | null;
+  schedule?: string | null;
 }
 
 export interface ResumeHeldSaleResult {
   heldSaleId: string;
   payload: HeldSalePayload;
+  customer?: {
+    id: string;
+    name: string;
+    phone?: string | null;
+    loyaltyPoints?: number;
+    creditLimit?: number | null;
+    defaultDiscountBp?: number;
+  } | null;
   revalidation: {
     hasIssues: boolean;
     hasStockShortage: boolean;

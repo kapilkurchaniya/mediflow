@@ -2,15 +2,15 @@
 
 import { db, schema } from "@/server/db";
 import { eq, and, desc } from "drizzle-orm";
-import { requireAuth } from "@/server/auth";
+import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
 
 export async function getPromiseOrders(filters?: { status?: string }) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.view");
 
   const conditions = [
-    eq(schema.promiseOrders.tenantId, session.tenantId),
-    eq(schema.promiseOrders.storeId, session.storeId!),
+    eq(schema.promiseOrders.tenantId, ctx.tenantId),
+    eq(schema.promiseOrders.storeId, ctx.storeId),
   ];
 
   if (filters?.status && filters.status !== "all") {
@@ -68,7 +68,7 @@ export async function createPromiseOrder(data: {
   promisedDate?: string;
   customerId?: string | null;
 }) {
-  const { session, user } = await requireAuth();
+  const ctx = await requirePermission("sale.create");
 
   if (!data.customerName?.trim()) return { error: "Customer name is required" };
   if (!data.customerPhone?.trim()) return { error: "Customer phone is required" };
@@ -81,15 +81,15 @@ export async function createPromiseOrder(data: {
       const [med] = await db
         .select({ name: schema.medicines.name })
         .from(schema.medicines)
-        .where(eq(schema.medicines.id, data.medicineId));
+        .where(and(eq(schema.medicines.id, data.medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
       effectiveMedName = med?.name || "Medicine";
     }
 
     const [order] = await db
       .insert(schema.promiseOrders)
       .values({
-        tenantId: session.tenantId,
-        storeId: session.storeId!,
+        tenantId: ctx.tenantId,
+        storeId: ctx.storeId,
         customerId: data.customerId || null,
         customerName: data.customerName.trim(),
         customerPhone: data.customerPhone.trim(),
@@ -99,7 +99,7 @@ export async function createPromiseOrder(data: {
         status: "pending",
         notes: data.notes?.trim() || null,
         promisedDate: data.promisedDate || null,
-        createdBy: user.id,
+        createdBy: ctx.userId,
       })
       .returning();
 
@@ -119,7 +119,7 @@ export async function updatePromiseOrderStatus(
     purchaseOrderId?: string;
   }
 ) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.create");
 
   try {
     const updateValues: Record<string, unknown> = { status };
@@ -132,8 +132,8 @@ export async function updatePromiseOrderStatus(
       .where(
         and(
           eq(schema.promiseOrders.id, id),
-          eq(schema.promiseOrders.tenantId, session.tenantId),
-          eq(schema.promiseOrders.storeId, session.storeId!)
+          eq(schema.promiseOrders.tenantId, ctx.tenantId),
+          eq(schema.promiseOrders.storeId, ctx.storeId)
         )
       )
       .returning();

@@ -1,13 +1,13 @@
 "use server";
 
 import { db, schema } from "@/server/db";
-import { eq, and, desc, sql } from "drizzle-orm";
-import { requireAuth } from "@/server/auth";
+import { eq, and, desc } from "drizzle-orm";
+import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
-import { calculateBestScheme, evaluateSchemeBenefit } from "@/server/domain/schemes";
+import { calculateBestScheme } from "@/server/domain/schemes";
 
 export async function getSchemes() {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.view");
 
   const list = await db
     .select({
@@ -20,7 +20,7 @@ export async function getSchemes() {
     .leftJoin(schema.medicines, eq(schema.schemes.medicineId, schema.medicines.id))
     .leftJoin(schema.suppliers, eq(schema.schemes.supplierId, schema.suppliers.id))
     .leftJoin(schema.categories, eq(schema.schemes.categoryId, schema.categories.id))
-    .where(eq(schema.schemes.tenantId, session.tenantId))
+    .where(eq(schema.schemes.tenantId, ctx.tenantId))
     .orderBy(desc(schema.schemes.createdAt));
 
   return list;
@@ -40,7 +40,7 @@ export async function createScheme(data: {
   validFrom?: string | null;
   validTo?: string | null;
 }) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   if (!data.name?.trim()) return { error: "Scheme name is required" };
 
@@ -48,8 +48,8 @@ export async function createScheme(data: {
     const [scheme] = await db
       .insert(schema.schemes)
       .values({
-        tenantId: session.tenantId,
-        storeId: session.storeId,
+        tenantId: ctx.tenantId,
+        storeId: ctx.storeId,
         name: data.name.trim(),
         schemeType: data.schemeType,
         supplierId: data.supplierId?.trim() || null,
@@ -76,23 +76,23 @@ export async function createScheme(data: {
 }
 
 export async function toggleSchemeStatus(id: string, isActive: boolean) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   await db
     .update(schema.schemes)
     .set({ isActive })
-    .where(and(eq(schema.schemes.id, id), eq(schema.schemes.tenantId, session.tenantId)));
+    .where(and(eq(schema.schemes.id, id), eq(schema.schemes.tenantId, ctx.tenantId)));
 
   revalidatePath("/dashboard/settings/schemes");
   return { success: true };
 }
 
 export async function deleteScheme(id: string) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("settings.manage");
 
   await db
     .delete(schema.schemes)
-    .where(and(eq(schema.schemes.id, id), eq(schema.schemes.tenantId, session.tenantId)));
+    .where(and(eq(schema.schemes.id, id), eq(schema.schemes.tenantId, ctx.tenantId)));
 
   revalidatePath("/dashboard/settings/schemes");
   return { success: true };
@@ -107,16 +107,16 @@ export async function checkItemScheme(params: {
   unitPricePaise: number;
   supplierId?: string;
 }) {
-  const { session } = await requireAuth();
+  const ctx = await requirePermission("sale.view");
 
   const [med] = await db
     .select({ categoryId: schema.medicines.categoryId })
     .from(schema.medicines)
-    .where(eq(schema.medicines.id, params.medicineId));
+    .where(and(eq(schema.medicines.id, params.medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
 
   const bestScheme = await calculateBestScheme(db, {
-    tenantId: session.tenantId,
-    storeId: session.storeId,
+    tenantId: ctx.tenantId,
+    storeId: ctx.storeId,
     medicineId: params.medicineId,
     categoryId: med?.categoryId,
     supplierId: params.supplierId,

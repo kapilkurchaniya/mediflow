@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { saveSmsConfig, sendTestSms } from "@/app/actions/sms";
 import {
   saveSmsTemplateAction,
@@ -43,6 +44,7 @@ export function SmsSettingsClient({
   initialConfig,
   initialTemplates,
 }: SmsSettingsClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"gateway" | "templates">("gateway");
 
   // Gateway state
@@ -173,52 +175,19 @@ export function SmsSettingsClient({
     formData.set("isActive", formIsActive ? "true" : "false");
 
     const res = await saveSmsTemplateAction(formData);
-    if (res.error) {
-      setModalError(res.error);
+    if (res.error || !res.template) {
+      setModalError(res.error || "Failed to save DLT SMS template");
     } else {
       setIsModalOpen(false);
-      // Update local state optimistic update
-      const extractedVars = extractDltVariables(formBody);
+      const savedTmpl = res.template;
       if (editingTemplate) {
         setTemplates((prev) =>
-          prev.map((t) =>
-            t.id === editingTemplate.id
-              ? {
-                  ...t,
-                  name: formName.trim(),
-                  senderId: formSenderId.trim().toUpperCase(),
-                  dltTemplateId: formDltId.trim(),
-                  entityId: formEntityId.trim() || null,
-                  category: formCategory,
-                  body: formBody.trim(),
-                  variables: extractedVars,
-                  description: formDescription.trim() || null,
-                  isActive: formIsActive,
-                  updatedAt: new Date(),
-                }
-              : t
-          )
+          prev.map((t) => (t.id === editingTemplate.id ? savedTmpl : t))
         );
       } else {
-        setTemplates((prev) => [
-          ...prev,
-          {
-            id: `temp_${Date.now()}`,
-            tenantId: "",
-            name: formName.trim(),
-            senderId: formSenderId.trim().toUpperCase(),
-            dltTemplateId: formDltId.trim(),
-            entityId: formEntityId.trim() || null,
-            category: formCategory,
-            body: formBody.trim(),
-            variables: extractedVars,
-            description: formDescription.trim() || null,
-            isActive: formIsActive,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        ]);
+        setTemplates((prev) => [...prev, savedTmpl]);
       }
+      router.refresh();
     }
     setModalPending(false);
   };
@@ -228,13 +197,28 @@ export function SmsSettingsClient({
     setTemplates((prev) =>
       prev.map((t) => (t.id === templateId ? { ...t, isActive: nextActive } : t))
     );
-    await toggleSmsTemplateAction(templateId, nextActive);
+    const res = await toggleSmsTemplateAction(templateId, nextActive);
+    if ("error" in res && res.error) {
+      setTemplates((prev) =>
+        prev.map((t) => (t.id === templateId ? { ...t, isActive: currentActive } : t))
+      );
+      setGatewayError(res.error);
+    } else {
+      router.refresh();
+    }
   };
 
   const handleDeleteTemplate = async (templateId: string) => {
     if (!confirm("Are you sure you want to delete this DLT template?")) return;
+    const prevTemplates = templates;
     setTemplates((prev) => prev.filter((t) => t.id !== templateId));
-    await deleteSmsTemplateAction(templateId);
+    const res = await deleteSmsTemplateAction(templateId);
+    if ("error" in res && res.error) {
+      setTemplates(prevTemplates);
+      setGatewayError(res.error);
+    } else {
+      router.refresh();
+    }
   };
 
   const openTestTemplateModal = (tmpl: SmsTemplateRecord) => {

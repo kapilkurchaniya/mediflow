@@ -1,5 +1,8 @@
 import { listApiKeys } from "@/app/actions/api-keys";
+import { requirePagePermission } from "@/server/rbac";
 import { ApiKeysClient } from "./ApiKeysClient";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "API Keys — MediFlow Settings",
@@ -7,6 +10,7 @@ export const metadata = {
 };
 
 export default async function ApiKeysPage() {
+  await requirePagePermission("settings.manage");
   const keys = await listApiKeys();
   return <ApiKeysClient initialKeys={keys} />;
 }

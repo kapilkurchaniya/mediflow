@@ -10,6 +10,7 @@ export const initialComplianceState: ComplianceState = {
   doctorId: "", doctorName: "", doctorRegNo: "", doctorAddress: "",
   patientName: "", patientAge: "", patientGender: "male", patientAddress: "",
   prescriptionRef: "", prescriptionDate: new Date().toISOString().slice(0, 10),
+  prescriptionId: "",
   medicalRepId: "",
 };
 
@@ -66,14 +67,16 @@ export function posCartReducer(state: PosState, action: PosAction): PosState {
       }
       const initialQty = initialPackQty * unitsPerPack + initialLooseQty;
 
+      const defaultDisc = Math.max(0, state.customer?.defaultDiscountBp ?? 0);
+      const effectiveRate = batch.saleRate && batch.saleRate > 0 ? batch.saleRate : batch.mrp;
       const newLine: PosCartLine = {
         batchId: batch.id, medicineId: medicine.id, medicineName: medicine.name,
         genericName: medicine.genericName, batchNo: batch.batchNo, expiryDate: batch.expiryDate,
-        mrp: batch.mrp, saleRate: batch.saleRate ?? batch.mrp, packQty: initialPackQty, looseQty: initialLooseQty,
+        mrp: batch.mrp, saleRate: effectiveRate, packQty: initialPackQty, looseQty: initialLooseQty,
         qty: initialQty, unitsPerPack, packUnit: medicine.packUnit ?? "strip",
         looseUnit: medicine.looseUnit ?? "tablet", qtyOnHand: batch.qtyOnHand,
         totalAvailableStock: totalAvailable,
-        discountBp: 0, gstRateBp: medicine.gstRateBp, rxRequired: medicine.rxRequired,
+        discountBp: defaultDisc, gstRateBp: medicine.gstRateBp, rxRequired: medicine.rxRequired,
         schedule: medicine.schedule, schemeText, autoFefo: true, availableBatches: allBatches,
       };
       return { ...state, cart: [newLine, ...state.cart] };
@@ -159,16 +162,21 @@ export function posCartReducer(state: PosState, action: PosAction): PosState {
     case "CLEAR_CART":
       return { ...state, cart: [] };
 
-    case "SET_CUSTOMER":
+    case "SET_CUSTOMER": {
+      const custDiscBp = Math.max(0, action.payload?.defaultDiscountBp ?? 0);
       return {
         ...state,
         customer: action.payload,
         redeemPoints: 0,
+        cart: custDiscBp > 0
+          ? state.cart.map((l) => ({ ...l, discountBp: Math.max(l.discountBp, custDiscBp) }))
+          : state.cart,
         compliance: {
           ...state.compliance,
           patientName: action.payload?.name || "",
         },
       };
+    }
 
     case "SET_CUSTOMER_REDEEMABLE":
       if (!state.customer) return state;
@@ -198,7 +206,7 @@ export function posCartReducer(state: PosState, action: PosAction): PosState {
     case "HYDRATE_HELD_SALE":
       return {
         ...state, resumedHeldId: action.payload.heldSaleId, cart: action.payload.lines,
-        customer: action.payload.customer ?? state.customer,
+        customer: action.payload.customer !== undefined ? action.payload.customer : null,
         compliance: action.payload.doctorName ? { ...state.compliance, doctorName: action.payload.doctorName } : state.compliance,
       };
 

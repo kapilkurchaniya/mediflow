@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { BookmarkCheck, X, Loader2 } from "lucide-react";
-import type { PosDataSource } from "../_data/posData";
+import { useEffect, useState, type FormEvent } from "react";
+import { BookmarkCheck, X, Loader2, Search } from "lucide-react";
+import type { PosDataSource, SearchResult } from "../_data/posData";
 
 interface PromiseOrderModalProps {
   isOpen: boolean;
   medicine: { id: string; name: string } | null;
+  defaultCustomerId?: string | null;
   defaultCustomerName?: string;
   defaultCustomerPhone?: string;
   dataSource: PosDataSource;
@@ -17,12 +18,20 @@ interface PromiseOrderModalProps {
 export function PromiseOrderModal({
   isOpen,
   medicine,
+  defaultCustomerId = null,
   defaultCustomerName = "",
   defaultCustomerPhone = "",
   dataSource,
   onSuccess,
   onClose,
 }: PromiseOrderModalProps) {
+  const [selectedMedicine, setSelectedMedicine] = useState<{ id: string; name: string } | null>(
+    medicine?.id ? medicine : null,
+  );
+  const [medQuery, setMedQuery] = useState("");
+  const [medResults, setMedResults] = useState<SearchResult[]>([]);
+  const [searchingMed, setSearchingMed] = useState(false);
+
   const [customerName, setCustomerName] = useState(defaultCustomerName);
   const [customerPhone, setCustomerPhone] = useState(defaultCustomerPhone);
   const [quantity, setQuantity] = useState(1);
@@ -30,10 +39,38 @@ export function PromiseOrderModal({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  useEffect(() => {
+    if (!isOpen || selectedMedicine?.id || medQuery.trim().length < 2) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearchingMed(true);
+      try {
+        const items = await dataSource.searchItems(medQuery.trim());
+        if (!cancelled) {
+          setMedResults(items.slice(0, 8));
+        }
+      } catch {
+        if (!cancelled) setMedResults([]);
+      } finally {
+        if (!cancelled) setSearchingMed(false);
+      }
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, medQuery, selectedMedicine?.id, dataSource]);
+
   if (!isOpen || !medicine) return null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!selectedMedicine?.id) {
+      setErrorMsg("Please search and select a medicine");
+      return;
+    }
     if (!customerName.trim() || !customerPhone.trim()) {
       setErrorMsg("Customer name and phone number are required");
       return;
@@ -43,7 +80,9 @@ export function PromiseOrderModal({
 
     try {
       const res = await dataSource.createPromiseOrder({
-        medicineId: medicine.id,
+        customerId: defaultCustomerId || null,
+        medicineId: selectedMedicine.id,
+        medicineName: selectedMedicine.name,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         qtyRequested: quantity,
@@ -91,10 +130,65 @@ export function PromiseOrderModal({
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="text-[11px] font-semibold text-ink-600">Medicine</label>
-            <div className="input !py-1.5 text-xs bg-ink-50 font-bold text-ink-900 mt-0.5">
-              {medicine.name}
-            </div>
+            <label className="text-[11px] font-semibold text-ink-600">Medicine *</label>
+            {selectedMedicine?.id ? (
+              <div className="input !py-1.5 text-xs bg-ink-50 font-bold text-ink-900 mt-0.5 flex items-center justify-between gap-2">
+                <span className="truncate">{selectedMedicine.name}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedMedicine(null);
+                    setMedQuery("");
+                    setMedResults([]);
+                  }}
+                  className="text-[11px] font-semibold text-brand-600 hover:underline shrink-0"
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <div className="mt-0.5 relative">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-ink-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={medQuery}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setMedQuery(next);
+                      if (next.trim().length < 2) setMedResults([]);
+                    }}
+                    placeholder="Type medicine name (min 2 chars)..."
+                    className="input !py-1.5 !pl-8 text-xs"
+                    autoFocus={!medicine.id}
+                  />
+                  {searchingMed && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-ink-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
+                  )}
+                </div>
+                {medResults.length > 0 && (
+                  <div className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-ink-200 bg-white shadow-sm divide-y divide-ink-100">
+                    {medResults.map((r) => (
+                      <button
+                        key={r.medicine.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedMedicine({ id: r.medicine.id, name: r.medicine.name });
+                          setMedResults([]);
+                          setErrorMsg("");
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 text-xs hover:bg-ink-50 flex flex-col"
+                      >
+                        <span className="font-semibold text-ink-900">{r.medicine.name}</span>
+                        {r.medicine.genericName && (
+                          <span className="text-[10px] text-ink-500">{r.medicine.genericName}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -107,7 +201,7 @@ export function PromiseOrderModal({
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Name"
                 className="input !py-1 text-xs mt-0.5"
-                autoFocus
+                autoFocus={Boolean(selectedMedicine?.id)}
               />
             </div>
             <div>

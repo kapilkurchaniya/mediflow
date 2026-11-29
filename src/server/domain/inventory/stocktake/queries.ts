@@ -8,9 +8,9 @@ import type { FormattedAuditItem } from "./types";
  */
 export async function getStockAuditSessionDetails(
   dbOrTx: DbOrTx,
-  params: { tenantId: string; sessionId: string; isBlindStaffView?: boolean }
+  params: { tenantId: string; sessionId: string; isBlindStaffView?: boolean; canViewCost?: boolean }
 ) {
-  const { tenantId, sessionId, isBlindStaffView = false } = params;
+  const { tenantId, sessionId, isBlindStaffView = false, canViewCost = true } = params;
 
   const [session] = await dbOrTx
     .select({
@@ -72,9 +72,9 @@ export async function getStockAuditSessionDetails(
         isBlindStaffView && session.session.blindCount
           ? null
           : r.item.varianceQty,
-      unitCostPaise: r.item.unitCostPaise,
+      unitCostPaise: canViewCost ? r.item.unitCostPaise : 0,
       varianceCostPaise:
-        isBlindStaffView && session.session.blindCount
+        !canViewCost || (isBlindStaffView && session.session.blindCount)
           ? null
           : r.item.varianceCostPaise,
       status: r.item.status,
@@ -91,13 +91,17 @@ export async function getStockAuditSessionDetails(
     (i) => i.countedQty !== null && (i.varianceQty || 0) === 0
   ).length;
 
-  const totalShortageCostPaise = formattedItems
-    .filter((i) => (i.varianceQty || 0) < 0)
-    .reduce((sum, i) => sum + Math.abs(i.varianceCostPaise || 0), 0);
+  const totalShortageCostPaise = canViewCost
+    ? formattedItems
+        .filter((i) => (i.varianceQty || 0) < 0)
+        .reduce((sum, i) => sum + Math.abs(i.varianceCostPaise || 0), 0)
+    : 0;
 
-  const totalExcessCostPaise = formattedItems
-    .filter((i) => (i.varianceQty || 0) > 0)
-    .reduce((sum, i) => sum + (i.varianceCostPaise || 0), 0);
+  const totalExcessCostPaise = canViewCost
+    ? formattedItems
+        .filter((i) => (i.varianceQty || 0) > 0)
+        .reduce((sum, i) => sum + (i.varianceCostPaise || 0), 0)
+    : 0;
 
   const netVarianceCostPaise = totalExcessCostPaise - totalShortageCostPaise;
 
@@ -138,13 +142,14 @@ export async function getStockAuditSessionDetails(
  */
 export async function getPrintCountSheetData(
   dbOrTx: DbOrTx,
-  params: { tenantId: string; sessionId: string; mode?: "blind" | "manager" }
+  params: { tenantId: string; sessionId: string; mode?: "blind" | "manager"; canViewCost?: boolean }
 ) {
-  const { tenantId, sessionId, mode = "blind" } = params;
+  const { tenantId, sessionId, mode = "blind", canViewCost = true } = params;
   const details = await getStockAuditSessionDetails(dbOrTx, {
     tenantId,
     sessionId,
     isBlindStaffView: mode === "blind",
+    canViewCost,
   });
 
   if (!details) return null;

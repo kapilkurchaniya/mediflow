@@ -48,6 +48,12 @@ export interface PurchaseOrderDetail {
     genericName: string | null;
     hsnCode: string | null;
     packSize: string | null;
+    unitsPerPack: number;
+    packUnit: string;
+    looseUnit: string;
+    gstRateBp: number;
+    mrp: number;
+    salePrice: number;
     qty: number;
     freeQty: number;
     rate: number;
@@ -357,6 +363,12 @@ export async function getPurchaseOrderById(
       genericName: i.med.genericName,
       hsnCode: i.med.hsn,
       packSize: i.med.packSize,
+      unitsPerPack: Math.max(1, i.med.unitsPerPack || 1),
+      packUnit: i.med.packUnit || "strip",
+      looseUnit: i.med.looseUnit || "tablet",
+      gstRateBp: i.med.gstRateBp ?? 500,
+      mrp: i.med.mrp || 0,
+      salePrice: i.med.salePrice || i.med.mrp || 0,
       qty: i.item.qty,
       freeQty: i.item.freeQty,
       rate: i.item.rate || 0,

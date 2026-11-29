@@ -35,6 +35,7 @@ export interface SelectedCustomer {
   phone?: string | null;
   loyaltyPoints?: number;
   creditLimit?: number | null;
+  defaultDiscountBp?: number;
   redeemablePoints?: number;
   redeemableValuePaise?: number;
 }
@@ -50,6 +51,7 @@ export interface ComplianceState {
   patientAddress: string;
   prescriptionRef: string;
   prescriptionDate: string;
+  prescriptionId?: string;
   medicalRepId: string;
 }
 

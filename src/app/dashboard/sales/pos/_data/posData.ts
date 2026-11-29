@@ -65,6 +65,7 @@ export interface CustomerRow {
   phone?: string | null;
   loyaltyPoints?: number;
   creditLimit?: number | null;
+  defaultDiscountBp?: number;
 }
 
 export interface DoctorRow {
@@ -97,7 +98,12 @@ export interface PosDataSource {
   searchItems(query: string, signal?: AbortSignal): Promise<SearchResult[]>;
   findSubstitutes(genericName: string): Promise<SubstituteItem[]>;
   getCustomers(query?: string): Promise<CustomerRow[]>;
-  createQuickCustomer(name: string, phone?: string, consentReminders?: boolean): Promise<{ customer?: CustomerRow; error?: string }>;
+  createQuickCustomer(
+    name: string,
+    phone?: string,
+    consentReminders?: boolean,
+    creditLimitRupees?: number,
+  ): Promise<{ customer?: CustomerRow; error?: string }>;
   getCustomerRedeemablePoints(customerId: string): Promise<{ points: number; valuePaise: number }>;
   getDoctors(query?: string): Promise<DoctorRow[]>;
   getMedicalReps(): Promise<MedicalRepRow[]>;
@@ -107,6 +113,7 @@ export interface PosDataSource {
   resumeHeldSale(heldSaleId: string): Promise<({ success: true } & ResumeHeldSaleResult) | { success: false; error: string }>;
   discardHeldSale(heldSaleId: string): Promise<{ success: boolean; error?: string }>;
   createPromiseOrder(data: {
+    customerId?: string | null;
     customerName: string;
     customerPhone: string;
     medicineId: string;
@@ -247,8 +254,13 @@ export const defaultPosDataSource: PosDataSource = {
   async getCustomers(query?: string) {
     return (await getCustomers(query)) as unknown as CustomerRow[];
   },
-  async createQuickCustomer(name: string, phone?: string, consentReminders?: boolean) {
-    const res = await createQuickCustomer(name, phone, consentReminders);
+  async createQuickCustomer(
+    name: string,
+    phone?: string,
+    consentReminders?: boolean,
+    creditLimitRupees?: number,
+  ) {
+    const res = await createQuickCustomer(name, phone, consentReminders, creditLimitRupees);
     if ("error" in res && res.error) return { error: res.error };
     return { customer: (res.customer || res) as unknown as CustomerRow };
   },
@@ -307,11 +319,13 @@ export const defaultPosDataSource: PosDataSource = {
   },
 };
 
-export function mapHeldItemsToCartLines(items: ResumeHeldSaleResult["payload"]["items"]) {
+export function mapHeldItemsToCartLines(items: ResumeHeldSaleResult["revalidation"]["items"]) {
   return items.map((it) => {
     const upp = it.unitsPerPack || 1;
     const packQty = it.packQty || 0;
     const looseQty = it.looseQty || 0;
+    const liveQty = it.availableQtyOnHand ?? 0;
+    const effectiveRate = it.currentRate > 0 ? it.currentRate : it.mrp;
     return {
       batchId: it.batchId,
       medicineId: it.medicineId,
@@ -325,11 +339,14 @@ export function mapHeldItemsToCartLines(items: ResumeHeldSaleResult["payload"]["
       unitsPerPack: upp,
       packUnit: it.packUnit || "strip",
       looseUnit: it.looseUnit || "tablet",
-      qtyOnHand: 0,
+      qtyOnHand: liveQty,
+      totalAvailableStock: liveQty,
       mrp: it.mrp,
-      saleRate: it.rate,
+      saleRate: effectiveRate,
       discountBp: it.discountBp || 0,
       gstRateBp: it.gstRateBp,
+      rxRequired: it.rxRequired ?? null,
+      schedule: it.schedule ?? null,
       autoFefo: Boolean(it.isAutoFefo),
     };
   });

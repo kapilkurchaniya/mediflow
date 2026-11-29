@@ -122,8 +122,9 @@ export async function saveSmsTemplateAction(formData: FormData) {
   const variables = extractDltVariables(body);
 
   try {
+    let saved: typeof schema.smsTemplates.$inferSelect | undefined;
     if (id) {
-      await db
+      const [updated] = await db
         .update(schema.smsTemplates)
         .set({
           name,
@@ -142,24 +143,30 @@ export async function saveSmsTemplateAction(formData: FormData) {
             eq(schema.smsTemplates.id, id),
             eq(schema.smsTemplates.tenantId, ctx.tenantId)
           )
-        );
+        )
+        .returning();
+      saved = updated;
     } else {
-      await db.insert(schema.smsTemplates).values({
-        tenantId: ctx.tenantId,
-        name,
-        senderId,
-        dltTemplateId,
-        entityId,
-        category,
-        body,
-        variables,
-        description,
-        isActive,
-      });
+      const [inserted] = await db
+        .insert(schema.smsTemplates)
+        .values({
+          tenantId: ctx.tenantId,
+          name,
+          senderId,
+          dltTemplateId,
+          entityId,
+          category,
+          body,
+          variables,
+          description,
+          isActive,
+        })
+        .returning();
+      saved = inserted;
     }
 
     revalidatePath("/dashboard/settings/sms");
-    return { success: true };
+    return { success: true, template: saved as SmsTemplateRecord };
   } catch (err: unknown) {
     return {
       error:

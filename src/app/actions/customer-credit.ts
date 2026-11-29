@@ -10,8 +10,8 @@ import { computeUdhaarSummary } from "@/lib/receivables/udhaar-summary";
 const uuid = z.string().uuid();
 
 export async function getCustomerUdhaarDashboardAction() {
-  const ctx = await requirePermission("accounting.post");
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const ctx = await requirePermission("customer.view");
+  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
   const [customersWithDue, todayReceipts, allCustomers] = await Promise.all([
     listCustomersWithDue(db, ctx.tenantId, ctx.storeId),
@@ -35,7 +35,6 @@ export async function getCustomerUdhaarDashboardAction() {
       .limit(300),
   ]);
 
-  const dueMap = new Map(customersWithDue.map((c) => [c.id, c]));
   const normalizedDueRows = customersWithDue.map((c) => ({
     id: c.id,
     name: c.name,
@@ -47,16 +46,26 @@ export async function getCustomerUdhaarDashboardAction() {
   const summary = computeUdhaarSummary(normalizedDueRows);
   const collectedTodayPaise = todayReceipts.reduce((s, r) => s + Number(r.amount ?? 0), 0);
 
-  const directoryCustomers = allCustomers.map((c) => {
-    const dueRow = dueMap.get(c.id);
-    return {
-      id: c.id,
-      name: c.name,
-      phone: c.phone ?? null,
-      duePaise: Number(dueRow?.due ?? 0),
-      openBills: Number(dueRow?.bills ?? 0),
-    };
-  });
+  // Always retain every debtor with pending dues even when total active customers exceed the 300-row directory cap
+  const directoryMap = new Map<
+    string,
+    { id: string; name: string; phone: string | null; duePaise: number; openBills: number }
+  >();
+  for (const d of normalizedDueRows) {
+    directoryMap.set(d.id, d);
+  }
+  for (const c of allCustomers) {
+    if (!directoryMap.has(c.id)) {
+      directoryMap.set(c.id, {
+        id: c.id,
+        name: c.name,
+        phone: c.phone ?? null,
+        duePaise: 0,
+        openBills: 0,
+      });
+    }
+  }
+  const directoryCustomers = Array.from(directoryMap.values());
 
   // Sort customers with pending dues first, then alphabetically
   directoryCustomers.sort((a, b) => {
@@ -72,7 +81,7 @@ export async function getCustomerUdhaarDashboardAction() {
 }
 
 export async function getCustomerUdhaarHistoryAction(customerId: string) {
-  const ctx = await requirePermission("accounting.post");
+  const ctx = await requirePermission("customer.view");
   const validCustomerId = uuid.parse(customerId);
 
   const [customerRows, bills, receipts] = await Promise.all([

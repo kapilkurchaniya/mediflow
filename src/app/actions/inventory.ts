@@ -599,18 +599,17 @@ export async function updateMedicine(formData: FormData) {
       if (input.convertExistingBatches && input.unitsPerPack !== existing.unitsPerPack) {
         const oldUpp = Math.max(1, existing.unitsPerPack);
         const newUpp = input.unitsPerPack;
-        const storeBatches = await tx
+        const tenantBatches = await tx
           .select()
           .from(schema.batches)
           .where(
             and(
               eq(schema.batches.tenantId, ctx.tenantId),
-              eq(schema.batches.storeId, ctx.storeId),
               eq(schema.batches.medicineId, input.medicineId),
             ),
           );
 
-        for (const b of storeBatches) {
+        for (const b of tenantBatches) {
           const targetQty = Math.round((b.qtyOnHand * newUpp) / oldUpp);
           const qtyDelta = targetQty - b.qtyOnHand;
           const adjustedPtr = Math.round((b.purchaseRate * oldUpp) / newUpp);
@@ -619,7 +618,7 @@ export async function updateMedicine(formData: FormData) {
             await recordStockMovement({
               tx,
               tenantId: ctx.tenantId,
-              storeId: ctx.storeId,
+              storeId: b.storeId,
               batchId: b.id,
               medicineId: input.medicineId,
               type: "adjustment",
@@ -796,18 +795,17 @@ export async function bulkUpdateMedicinePackaging(payload: z.input<typeof BulkPa
         updatedMedicines++;
 
         if (convertExistingBatches && newUpp !== oldUpp) {
-          const storeBatches = await tx
+          const tenantBatches = await tx
             .select()
             .from(schema.batches)
             .where(
               and(
                 eq(schema.batches.tenantId, ctx.tenantId),
-                eq(schema.batches.storeId, ctx.storeId),
                 eq(schema.batches.medicineId, existing.id)
               )
             );
 
-          for (const b of storeBatches) {
+          for (const b of tenantBatches) {
             const targetQty = Math.round((b.qtyOnHand * newUpp) / oldUpp);
             const qtyDelta = targetQty - b.qtyOnHand;
             const adjustedPtr = Math.round((b.purchaseRate * oldUpp) / newUpp);
@@ -816,7 +814,7 @@ export async function bulkUpdateMedicinePackaging(payload: z.input<typeof BulkPa
               await recordStockMovement({
                 tx,
                 tenantId: ctx.tenantId,
-                storeId: ctx.storeId,
+                storeId: b.storeId,
                 batchId: b.id,
                 medicineId: existing.id,
                 type: "adjustment",

@@ -8,14 +8,18 @@ import {
   type MigratedOpenBill,
   type MigratedPdcRow,
 } from "@/server/domain/import/marg-deep-migration";
-import { commitMargPdcImportAction } from "@/app/actions/phase-c";
+import { commitMargOpenBillsImportAction, commitMargPdcImportAction } from "@/app/actions/phase-c";
 import { formatINR } from "@/lib/format";
 
 export function MargMigrationClient() {
+  const istToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const [billsCsv, setBillsCsv] = useState("Type,Party,BillNo,Date,Pending\nCustomer,Ramesh Medical,INV-101,2026-11-01,2450.00");
   const [pdcCsv, setPdcCsv] = useState("Direction,Party,ChequeNo,Date,Bank,Amount\nInward,Ramesh Medical,556677,2026-12-15,HDFC,2450.00");
+  const [asOfDate, setAsOfDate] = useState(istToday);
   const [bills, setBills] = useState<MigratedOpenBill[]>([]);
   const [pdcs, setPdcs] = useState<MigratedPdcRow[]>([]);
+  const [billsMsg, setBillsMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const [billsCommitting, setBillsCommitting] = useState(false);
   const [pdcMsg, setPdcMsg] = useState<string | null>(null);
 
   return (
@@ -41,13 +45,61 @@ export function MargMigrationClient() {
             value={billsCsv}
             onChange={(e) => setBillsCsv(e.target.value)}
           />
-          <button
-            type="button"
-            onClick={() => setBills(parseMargOpenBillsCsv(billsCsv))}
-            className="btn btn-primary btn-sm"
-          >
-            Parse Open Bills ({bills.length})
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setBillsMsg(null);
+                setBills(parseMargOpenBillsCsv(billsCsv));
+              }}
+              className="btn btn-primary btn-sm"
+            >
+              Parse Open Bills ({bills.length})
+            </button>
+            <input
+              type="date"
+              value={asOfDate}
+              onChange={(e) => setAsOfDate(e.target.value)}
+              className="input input-sm w-36 text-xs font-mono"
+              title="Cutover As-Of Date"
+            />
+            {bills.length > 0 && (
+              <button
+                type="button"
+                disabled={billsCommitting}
+                onClick={async () => {
+                  setBillsCommitting(true);
+                  setBillsMsg(null);
+                  try {
+                    const res = await commitMargOpenBillsImportAction(bills, asOfDate);
+                    setBillsMsg(
+                      res.success
+                        ? {
+                            text: `Committed ${res.importedCount} bill(s) across ${res.customersUpdated ?? 0} customer(s) and ${res.suppliersUpdated ?? 0} supplier(s) as of ${asOfDate}.`,
+                          }
+                        : { text: res.error || "Import failed", error: true },
+                    );
+                  } catch (err: unknown) {
+                    setBillsMsg({
+                      text: err instanceof Error ? err.message : "Import failed",
+                      error: true,
+                    });
+                  } finally {
+                    setBillsCommitting(false);
+                  }
+                }}
+                className="btn btn-secondary btn-sm"
+              >
+                <CheckCircle2 className="w-4 h-4" />{" "}
+                {billsCommitting ? "Committing..." : "Commit Open Bills to Ledgers"}
+              </button>
+            )}
+          </div>
+          {billsMsg && (
+            <div className={`text-xs font-medium ${billsMsg.error ? "text-rose-700" : "text-emerald-700"}`}>
+              {billsMsg.text}
+            </div>
+          )}
           {bills.length > 0 && (
             <div className="text-xs space-y-1 font-mono bg-ink-50 p-3 rounded-lg">
               {bills.map((b, i) => (
