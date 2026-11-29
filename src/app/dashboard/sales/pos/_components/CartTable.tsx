@@ -144,7 +144,7 @@ export function CartTable({
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-ink-400">
             <div className="w-14 h-14 rounded-2xl bg-ink-100 flex items-center justify-center mb-3"><ShoppingCart className="h-7 w-7 text-ink-300" /></div>
             <p className="font-semibold text-ink-700 text-sm">Cart is empty</p>
-            <p className="text-xs text-ink-400 mt-1 max-w-xs">Press <kbd className="px-1.5 py-0.5 rounded bg-ink-200 font-mono text-[11px] font-bold">F2</kbd> to search medicines or scan a product barcode.</p>
+            <p className="text-xs text-ink-400 mt-1 max-w-xs">Press <kbd className="px-1.5 py-0.5 rounded bg-ink-200 font-mono text-[11px] font-bold">F3</kbd> to search medicines or scan a product barcode.</p>
           </div>
         ) : (
           <div className="flex-1 overflow-x-auto overflow-y-auto min-w-0">
