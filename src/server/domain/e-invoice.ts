@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { schema } from "@/server/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/server/db";
 import { DEFAULT_GST_RATE_BP } from "@/lib/regulatory";
 import { resolveIRPProvider } from "./einvoice-provider-factory";
@@ -235,6 +235,90 @@ export async function buildEInvoicePayload(
           ? {
               batchNo: item.batchNo,
               expiryDate: formatGstDate(item.expiryDate),
+            }
+          : undefined,
+      };
+    });
+  } else if (doc.refId && doc.refType === "wholesale_challan") {
+    const [challan] = await db
+      .select({ lines: schema.wholesaleChallans.lines })
+      .from(schema.wholesaleChallans)
+      .where(
+        and(
+          eq(schema.wholesaleChallans.id, doc.refId),
+          eq(schema.wholesaleChallans.tenantId, params.tenantId)
+        )
+      )
+      .limit(1);
+
+    const rawLines = (challan?.lines ?? []) as Array<{
+      medicineId?: string;
+      batchId?: string;
+      medicineName?: string;
+      batchNo?: string;
+      qty?: number;
+      ptrRatePaise?: number;
+      discountBp?: number;
+      gstRateBp?: number;
+    }>;
+
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const medIds = rawLines.map((l) => l.medicineId).filter((id): id is string => Boolean(id && uuidRe.test(id)));
+    const batchIds = rawLines.map((l) => l.batchId).filter((id): id is string => Boolean(id && uuidRe.test(id)));
+
+    const [medRows, batchRows] = await Promise.all([
+      medIds.length > 0
+        ? db
+            .select({ id: schema.medicines.id, hsn: schema.medicines.hsn, unit: schema.medicines.unit, packUnit: schema.medicines.packUnit })
+            .from(schema.medicines)
+            .where(inArray(schema.medicines.id, medIds))
+        : Promise.resolve([]),
+      batchIds.length > 0
+        ? db
+            .select({ id: schema.batches.id, expiryDate: schema.batches.expiryDate })
+            .from(schema.batches)
+            .where(inArray(schema.batches.id, batchIds))
+        : Promise.resolve([]),
+    ]);
+
+    const medMap = new Map(medRows.map((m) => [m.id, m]));
+    const batchMap = new Map(batchRows.map((b) => [b.id, b]));
+    const isInterState = (doc.igst ?? 0) > 0;
+
+    itemsPayload = rawLines.map((item, idx) => {
+      const qty = item.qty ?? 0;
+      const unitPricePaise = item.ptrRatePaise ?? 0;
+      const grossPaise = qty * unitPricePaise;
+      const discountPaise = Math.round((grossPaise * (item.discountBp ?? 0)) / 10000);
+      const taxablePaise = grossPaise - discountPaise;
+      const gstRateBp = item.gstRateBp ?? DEFAULT_GST_RATE_BP;
+      const taxPaise = Math.round((taxablePaise * gstRateBp) / 10000);
+      const cgstPaise = isInterState ? 0 : Math.floor(taxPaise / 2);
+      const sgstPaise = isInterState ? 0 : taxPaise - cgstPaise;
+      const igstPaise = isInterState ? taxPaise : 0;
+
+      const med = item.medicineId ? medMap.get(item.medicineId) : undefined;
+      const batch = item.batchId ? batchMap.get(item.batchId) : undefined;
+
+      return {
+        slNo: idx + 1,
+        itemDescription: item.medicineName || "Pharmaceutical Formulation",
+        hsnCode: med?.hsn?.trim() || "30049099",
+        quantity: qty,
+        unit: mapToGstUqc(med?.packUnit || med?.unit),
+        unitPrice: Number((unitPricePaise / 100).toFixed(2)),
+        grossAmount: Number((grossPaise / 100).toFixed(2)),
+        discount: Number((discountPaise / 100).toFixed(2)),
+        taxableAmount: Number((taxablePaise / 100).toFixed(2)),
+        gstRate: Number((gstRateBp / 100).toFixed(2)),
+        cgstAmount: Number((cgstPaise / 100).toFixed(2)),
+        sgstAmount: Number((sgstPaise / 100).toFixed(2)),
+        igstAmount: Number((igstPaise / 100).toFixed(2)),
+        totalItemValue: Number(((taxablePaise + taxPaise) / 100).toFixed(2)),
+        batchDetails: item.batchNo
+          ? {
+              batchNo: item.batchNo,
+              expiryDate: formatGstDate(batch?.expiryDate),
             }
           : undefined,
       };
