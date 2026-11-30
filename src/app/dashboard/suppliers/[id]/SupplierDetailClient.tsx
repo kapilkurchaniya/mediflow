@@ -316,7 +316,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                             </Link>
                           ) : entry.type === "expiry_claim" ? (
                             <Link
-                              href="/dashboard/inventory/expiry-claims"
+                              href="/dashboard/inventory/quarantine"
                               className="text-primary hover:underline"
                             >
                               {entry.voucherNo}
@@ -423,7 +423,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                   returns.map((r) => {
                     const href =
                       r.type === "expiry_claim"
-                        ? "/dashboard/inventory/expiry-claims"
+                        ? "/dashboard/inventory/quarantine"
                         : `/dashboard/purchases/returns/${r.id}`;
                     return (
                       <tr key={r.id} className="hover:bg-muted/20">

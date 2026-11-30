@@ -15,12 +15,17 @@ export function getSourceRoute(refType: string | null, refId: string | null): st
   switch (refType) {
     case "sale":
       return `/dashboard/sales/${refId}`;
+    case "wholesale_challan":
+      return `/dashboard/wholesale`;
     case "sale_return":
-      return `/dashboard/sales/returns/${refId}`;
+      return `/dashboard/sales/returns/${refId}/print`;
     case "purchase":
       return `/dashboard/purchases/${refId}`;
     case "purchase_return":
       return `/dashboard/purchases/returns/${refId}`;
+    case "expiry_claim":
+    case "claim_writeoff":
+      return `/dashboard/inventory/quarantine`;
     case "expense":
       return `/dashboard/accounting/expenses`;
     case "payment":

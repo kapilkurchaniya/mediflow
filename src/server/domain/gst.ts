@@ -570,7 +570,7 @@ export async function buildGstr1Data(
 
   const conditions = [
     eq(schema.gstDocuments.tenantId, params.tenantId),
-    inArray(schema.gstDocuments.refType, ["sale", "return", "transfer_out"]),
+    inArray(schema.gstDocuments.refType, ["sale", "return", "transfer_out", "wholesale_challan"]),
     gte(schema.gstDocuments.docDate, fromDate),
     lte(schema.gstDocuments.docDate, toDate),
   ];
@@ -636,6 +636,7 @@ export async function buildGstr1Data(
   let cancelledCount = 0;
 
   const saleIds: string[] = [];
+  const wholesaleChallanIds: string[] = [];
   const returnIds: string[] = [];
 
   for (const doc of docs) {
@@ -684,6 +685,8 @@ export async function buildGstr1Data(
 
     if (doc.refId && doc.refType === "sale") {
       saleIds.push(doc.refId);
+    } else if (doc.refId && doc.refType === "wholesale_challan") {
+      wholesaleChallanIds.push(doc.refId);
     }
 
     totalTaxable += doc.taxableAmount;
@@ -817,6 +820,90 @@ export async function buildGstr1Data(
 
         hsnMap.set(hsn, existing);
       }
+    }
+  }
+
+  if (wholesaleChallanIds.length > 0) {
+    const challanRows = await db
+      .select({
+        id: schema.wholesaleChallans.id,
+        lines: schema.wholesaleChallans.lines,
+      })
+      .from(schema.wholesaleChallans)
+      .where(inArray(schema.wholesaleChallans.id, wholesaleChallanIds));
+
+    const interStateByChallan = new Map<string, boolean>();
+    for (const d of docs) {
+      if (d.refType === "wholesale_challan" && d.refId) {
+        interStateByChallan.set(d.refId, (d.igst ?? 0) > 0);
+      }
+    }
+
+    const parsedLines: Array<{
+      challanId: string;
+      medicineId?: string;
+      medicineName?: string;
+      qty?: number;
+      ptrRatePaise?: number;
+      discountBp?: number;
+      gstRateBp?: number;
+    }> = [];
+    for (const c of challanRows) {
+      const arr = (c.lines ?? []) as Array<{
+        medicineId?: string;
+        medicineName?: string;
+        qty?: number;
+        ptrRatePaise?: number;
+        discountBp?: number;
+        gstRateBp?: number;
+      }>;
+      for (const l of arr) {
+        parsedLines.push({ challanId: c.id, ...l });
+      }
+    }
+
+    const medIds = parsedLines
+      .map((l) => l.medicineId)
+      .filter((id): id is string => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)));
+    const medRows =
+      medIds.length > 0
+        ? await db
+            .select({ id: schema.medicines.id, hsn: schema.medicines.hsn, unit: schema.medicines.unit })
+            .from(schema.medicines)
+            .where(inArray(schema.medicines.id, medIds))
+        : [];
+    const medMap = new Map(medRows.map((m) => [m.id, m]));
+
+    for (const l of parsedLines) {
+      const med = l.medicineId ? medMap.get(l.medicineId) : undefined;
+      const hsn = med?.hsn?.trim() || "30049099";
+      const qty = l.qty ?? 0;
+      const gross = qty * (l.ptrRatePaise ?? 0);
+      const disc = Math.round((gross * (l.discountBp ?? 0)) / 10000);
+      const taxable = gross - disc;
+      const tax = Math.round((taxable * (l.gstRateBp ?? DEFAULT_GST_RATE_BP)) / 10000);
+      const isInterState = interStateByChallan.get(l.challanId) ?? false;
+      const cgst = isInterState ? 0 : Math.floor(tax / 2);
+      const sgst = isInterState ? 0 : tax - cgst;
+      const igst = isInterState ? tax : 0;
+
+      const existing = hsnMap.get(hsn) || {
+        description: l.medicineName || "Pharmaceutical Products",
+        uqc: (med?.unit || "NOS").toUpperCase(),
+        totalQty: 0,
+        totalValue: 0,
+        taxableAmount: 0,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+      };
+      existing.totalQty += qty;
+      existing.totalValue += taxable + tax;
+      existing.taxableAmount += taxable;
+      existing.cgst += cgst;
+      existing.sgst += sgst;
+      existing.igst += igst;
+      hsnMap.set(hsn, existing);
     }
   }
 

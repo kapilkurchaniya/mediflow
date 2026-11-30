@@ -103,13 +103,33 @@ const STATIC_ROUTE_CATALOG: Record<string, RouteMeta> = {
     title: "Schedule H Drug Register",
     description: "Statutory dispensing log of Schedule H prescription drugs with patient & doctor details.",
   },
+  "/dashboard/compliance/schedule-x": {
+    title: "Schedule X Psychotropic Register",
+    description: "Statutory Rule 65(4) dispensing register for restricted Schedule X psychotropic substances.",
+  },
   "/dashboard/compliance/narcotics": {
-    title: "Narcotics & Schedule X Register",
-    description: "Strict regulatory dispensing register for NDPS / Schedule X psychotropic medicines.",
+    title: "Narcotics & NDPS Register",
+    description: "Strict 5-year regulatory dispensing register for NDPS / Schedule X controlled medicines.",
   },
   "/dashboard/compliance/export": {
     title: "Drug Inspector Compliance Pack",
-    description: "Generate printable statutory inspection registers & Schedule H1 CSV under D&C Rules 1945.",
+    description: "Generate printable statutory inspection registers (H, H1, X, Inward & Pharmacists) & CSV under D&C Rules 1945.",
+  },
+  "/dashboard/wholesale": {
+    title: "Wholesale Challan & B2B Invoicing",
+    description: "Create B2B delivery challans from active batches, track e-Way Bill thresholds & convert directly to GST invoices.",
+  },
+  "/dashboard/import/marg-migration": {
+    title: "Marg ERP Migration (Open Bills & PDCs)",
+    description: "Parse Marg ERP outstanding customer/supplier bills and PDCs, then commit cutover balances to accounting ledgers.",
+  },
+  "/dashboard/inventory/quarantine": {
+    title: "Quarantine & Expiry Claims",
+    description: "Isolate expired/damaged batches, raise distributor debit claims, record replacements & post Sec 17(5)(h) ITC reversals.",
+  },
+  "/dashboard/gst/e-invoice": {
+    title: "E-Invoice & E-Way Bill Hub",
+    description: "Generate NIC IRN, QR codes & E-Way Bills for retail B2B sales and converted wholesale challan invoices.",
   },
   "/dashboard/gst/rates": {
     title: "HSN & GST Tax Slabs",

@@ -65,6 +65,7 @@ export function mapAccountToTallyGroup(account: TallyAccountInput): string {
 export function mapRefTypeToTallyVoucherType(refType?: string | null): string {
   switch (refType) {
     case "sale":
+    case "wholesale_challan":
       return "Sales";
     case "purchase":
       return "Purchase";
@@ -79,6 +80,7 @@ export function mapRefTypeToTallyVoucherType(refType?: string | null): string {
       return "Contra";
     case "debit_note":
     case "purchase_return":
+    case "expiry_claim":
       return "Debit Note";
     case "credit_note":
     case "sale_return":
