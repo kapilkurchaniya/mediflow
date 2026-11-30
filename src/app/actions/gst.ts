@@ -79,7 +79,7 @@ export async function getGstDashboard(params?: { month?: number; year?: number; 
         and(
           ...baseConditions,
           eq(schema.gstDocuments.supplyType, "B2B"),
-          eq(schema.gstDocuments.refType, "sale"),
+          inArray(schema.gstDocuments.refType, ["sale", "wholesale_challan"]),
           sql`${schema.gstDocuments.irn} is null`,
           eq(schema.gstDocuments.status, "active")
         )
@@ -181,7 +181,7 @@ export async function getEInvoicesList(params?: { status?: string }) {
 
   const conditions = [
     eq(schema.gstDocuments.tenantId, ctx.tenantId),
-    eq(schema.gstDocuments.refType, "sale"),
+    inArray(schema.gstDocuments.refType, ["sale", "wholesale_challan"]),
     eq(schema.gstDocuments.supplyType, "B2B"),
   ];
 
@@ -595,6 +595,65 @@ export async function getEWayBillDetailAction(gstDocumentId: string) {
         igst: 0,
         total: taxable + tax,
         batchNo: ti.batchNo,
+      };
+    });
+  } else if (doc.refType === "wholesale_challan" && doc.refId) {
+    const [challan] = await db
+      .select({ lines: schema.wholesaleChallans.lines })
+      .from(schema.wholesaleChallans)
+      .where(
+        and(
+          eq(schema.wholesaleChallans.id, doc.refId),
+          eq(schema.wholesaleChallans.tenantId, ctx.tenantId)
+        )
+      )
+      .limit(1);
+
+    const rawLines = (challan?.lines ?? []) as Array<{
+      medicineId?: string;
+      medicineName?: string;
+      batchNo?: string;
+      qty?: number;
+      ptrRatePaise?: number;
+      discountBp?: number;
+      gstRateBp?: number;
+    }>;
+    const medIds = rawLines
+      .map((l) => l.medicineId)
+      .filter((id): id is string => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)));
+    const medRows =
+      medIds.length > 0
+        ? await db
+            .select({ id: schema.medicines.id, hsn: schema.medicines.hsn })
+            .from(schema.medicines)
+            .where(inArray(schema.medicines.id, medIds))
+        : [];
+    const hsnByMed = new Map(medRows.map((m) => [m.id, m.hsn]));
+    const isInterState = (doc.igst ?? 0) > 0;
+
+    items = rawLines.map((l) => {
+      const qty = l.qty ?? 0;
+      const unitPrice = l.ptrRatePaise ?? 0;
+      const gross = qty * unitPrice;
+      const discount = Math.round((gross * (l.discountBp ?? 0)) / 10000);
+      const taxable = gross - discount;
+      const rateBp = l.gstRateBp ?? 1200;
+      const tax = Math.round((taxable * rateBp) / 10000);
+      const cgst = isInterState ? 0 : Math.floor(tax / 2);
+      const sgst = isInterState ? 0 : tax - cgst;
+      const igst = isInterState ? tax : 0;
+      return {
+        name: l.medicineName || "Pharmaceutical Formulation",
+        hsn: (l.medicineId ? hsnByMed.get(l.medicineId) : null) || "30049099",
+        qty,
+        unitPrice,
+        taxableAmount: taxable,
+        gstRateBp: rateBp,
+        cgst,
+        sgst,
+        igst,
+        total: taxable + tax,
+        batchNo: l.batchNo || null,
       };
     });
   }
