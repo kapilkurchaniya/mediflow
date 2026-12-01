@@ -37,13 +37,32 @@ export async function GET(request: Request) {
 
     const sales = await db
       .select({
-        sale: schema.sales,
-        customer: schema.customers,
+        sale: {
+          invoiceNo: schema.sales.invoiceNo,
+          completedAt: schema.sales.completedAt,
+          createdAt: schema.sales.createdAt,
+          customerName: schema.sales.customerName,
+          doctorName: schema.sales.doctorName,
+          taxableAmount: schema.sales.taxableAmount,
+          cgst: schema.sales.cgst,
+          sgst: schema.sales.sgst,
+          igst: schema.sales.igst,
+          roundOff: schema.sales.roundOff,
+          totalAmount: schema.sales.totalAmount,
+          paidAmount: schema.sales.paidAmount,
+          creditAmount: schema.sales.creditAmount,
+          status: schema.sales.status,
+        },
+        customer: {
+          name: schema.customers.name,
+          phone: schema.customers.phone,
+        },
       })
       .from(schema.sales)
       .leftJoin(schema.customers, eq(schema.sales.customerId, schema.customers.id))
       .where(and(...conditions))
-      .orderBy(desc(schema.sales.createdAt));
+      .orderBy(desc(schema.sales.createdAt))
+      .limit(10000);
 
     const csvRows: string[] = [];
     // Header

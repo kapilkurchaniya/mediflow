@@ -39,13 +39,25 @@ export async function GET(request: Request) {
 
     const batches = await db
       .select({
-        batch: schema.batches,
-        medicine: schema.medicines,
+        batch: {
+          batchNo: schema.batches.batchNo,
+          expiryDate: schema.batches.expiryDate,
+          qtyOnHand: schema.batches.qtyOnHand,
+          purchaseRate: schema.batches.purchaseRate,
+          mrp: schema.batches.mrp,
+          saleRate: schema.batches.saleRate,
+          status: schema.batches.status,
+        },
+        medicine: {
+          name: schema.medicines.name,
+          genericName: schema.medicines.genericName,
+        },
       })
       .from(schema.batches)
       .innerJoin(schema.medicines, eq(schema.batches.medicineId, schema.medicines.id))
       .where(and(...conditions))
-      .orderBy(schema.batches.expiryDate);
+      .orderBy(schema.batches.expiryDate)
+      .limit(10000);
 
     const csvRows: string[] = [];
     csvRows.push([
