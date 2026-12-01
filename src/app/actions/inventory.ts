@@ -758,23 +758,45 @@ export async function bulkUpdateMedicinePackaging(payload: z.input<typeof BulkPa
       let updatedMedicines = 0;
       let convertedBatches = 0;
 
-      for (const item of items) {
-        const [existing] = await tx
-          .select({
-            id: schema.medicines.id,
-            unitsPerPack: schema.medicines.unitsPerPack,
-            packUnit: schema.medicines.packUnit,
-            looseUnit: schema.medicines.looseUnit,
-          })
-          .from(schema.medicines)
+      const medIds = Array.from(new Set(items.map((i) => i.medicineId)));
+      if (medIds.length === 0) return { updatedMedicines, convertedBatches };
+
+      const existingMeds = await tx
+        .select({
+          id: schema.medicines.id,
+          unitsPerPack: schema.medicines.unitsPerPack,
+          packUnit: schema.medicines.packUnit,
+          looseUnit: schema.medicines.looseUnit,
+        })
+        .from(schema.medicines)
+        .where(
+          and(
+            inArray(schema.medicines.id, medIds),
+            eq(schema.medicines.tenantId, ctx.tenantId),
+          ),
+        );
+      const medMap = new Map(existingMeds.map((m) => [m.id, m]));
+
+      const batchesByMed = new Map<string, (typeof schema.batches.$inferSelect)[]>();
+      if (convertExistingBatches) {
+        const allBatches = await tx
+          .select()
+          .from(schema.batches)
           .where(
             and(
-              eq(schema.medicines.id, item.medicineId),
-              eq(schema.medicines.tenantId, ctx.tenantId)
-            )
-          )
-          .limit(1);
+              eq(schema.batches.tenantId, ctx.tenantId),
+              inArray(schema.batches.medicineId, medIds),
+            ),
+          );
+        for (const b of allBatches) {
+          const list = batchesByMed.get(b.medicineId) ?? [];
+          list.push(b);
+          batchesByMed.set(b.medicineId, list);
+        }
+      }
 
+      for (const item of items) {
+        const existing = medMap.get(item.medicineId);
         if (!existing) continue;
 
         const oldUpp = Math.max(1, existing.unitsPerPack);
@@ -795,15 +817,7 @@ export async function bulkUpdateMedicinePackaging(payload: z.input<typeof BulkPa
         updatedMedicines++;
 
         if (convertExistingBatches && newUpp !== oldUpp) {
-          const tenantBatches = await tx
-            .select()
-            .from(schema.batches)
-            .where(
-              and(
-                eq(schema.batches.tenantId, ctx.tenantId),
-                eq(schema.batches.medicineId, existing.id)
-              )
-            );
+          const tenantBatches = batchesByMed.get(existing.id) ?? [];
 
           for (const b of tenantBatches) {
             const targetQty = Math.round((b.qtyOnHand * newUpp) / oldUpp);
