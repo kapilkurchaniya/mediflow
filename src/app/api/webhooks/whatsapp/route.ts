@@ -28,26 +28,27 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const appSecret = process.env.WHATSAPP_APP_SECRET;
+  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim();
+  if (!appSecret) {
+    console.warn("[WhatsApp Webhook] WHATSAPP_APP_SECRET is not configured — request rejected");
+    return new NextResponse("Webhook secret not configured", { status: 401 });
+  }
 
   // Read the raw body (required for HMAC validation)
   const raw = await req.text();
 
-  // Verify HMAC-SHA256 signature if the app secret is configured
-  if (appSecret) {
-    const sig = req.headers.get("x-hub-signature-256") ?? "";
-    const expected =
-      "sha256=" +
-      crypto.createHmac("sha256", appSecret).update(raw).digest("hex");
+  const sig = req.headers.get("x-hub-signature-256") ?? "";
+  const expected =
+    "sha256=" +
+    crypto.createHmac("sha256", appSecret).update(raw).digest("hex");
 
-    const sigValid =
-      sig.length === expected.length &&
-      crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  const sigValid =
+    sig.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
 
-    if (!sigValid) {
-      console.warn("[WhatsApp Webhook] Invalid signature — request rejected");
-      return new NextResponse("Invalid signature", { status: 401 });
-    }
+  if (!sigValid) {
+    console.warn("[WhatsApp Webhook] Invalid signature — request rejected");
+    return new NextResponse("Invalid signature", { status: 401 });
   }
 
   try {

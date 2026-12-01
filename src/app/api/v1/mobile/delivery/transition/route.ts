@@ -28,14 +28,22 @@ export async function POST(req: NextRequest) {
       toStatus,
       actorUserId: auth.context.userId,
       notes,
+      actorScope: {
+        role: auth.context.role,
+        allStores: auth.context.allStores,
+        storeIds: auth.context.storeIds,
+      },
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (err: unknown) {
     const msg = (err as Error)?.message || "Internal server error";
+    if (msg.includes("STORE_ACCESS_DENIED") || msg.includes("DELIVERY_STAFF_MISMATCH")) {
+      return NextResponse.json({ success: false, error: "FORBIDDEN", message: msg }, { status: 403 });
+    }
     if (msg.includes("ILLEGAL_DELIVERY_TRANSITION") || msg.includes("PROOF_REQUIRED")) {
       return NextResponse.json({ success: false, error: "TRANSITION_REJECTED", message: msg }, { status: 400 });
     }
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

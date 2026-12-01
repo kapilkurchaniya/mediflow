@@ -46,7 +46,8 @@ export async function POST(req: NextRequest) {
     if (msg.includes("INVALID_WEBHOOK_SIGNATURE")) {
       return NextResponse.json({ status: "error", error: "INVALID_SIGNATURE" }, { status: 400 });
     }
-    // Return retryable 500 for ingestion failures so payment provider retries delivery
-    return NextResponse.json({ status: "error", error: msg }, { status: 500 });
+    console.error("[Razorpay Webhook] Ingestion error:", msg);
+    // Return retryable 500 without leaking raw DB/internal error strings
+    return NextResponse.json({ status: "error", error: "WEBHOOK_INGESTION_FAILED" }, { status: 500 });
   }
 }
