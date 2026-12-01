@@ -17,30 +17,47 @@ import type { ConflictCaseItem } from "./types";
 export default function StockConflictsPage() {
   const [conflicts, setConflicts] = useState<ConflictCaseItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedConflictId, setSelectedConflictId] = useState<string | null>(null);
 
   const fetchConflicts = useCallback(async (filter: string) => {
     setLoading(true);
-    const res = await listStockConflictsAction(
-      filter !== "all" ? { status: filter } : undefined,
-    );
-    if (res.success && res.data) {
-      setConflicts(res.data);
+    setError(null);
+    try {
+      const res = await listStockConflictsAction(
+        filter !== "all" ? { status: filter } : undefined,
+      );
+      if (res.success && res.data) {
+        setConflicts(res.data);
+      } else {
+        setError(res.error || "Failed to load stock conflicts.");
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load stock conflicts.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   useEffect(() => {
     let ignore = false;
     listStockConflictsAction(statusFilter !== "all" ? { status: statusFilter } : undefined)
       .then((res) => {
-        if (!ignore && res.success && res.data) {
+        if (ignore) return;
+        if (res.success && res.data) {
+          setError(null);
           setConflicts(res.data);
+        } else {
+          setError(res.error || "Failed to load stock conflicts.");
         }
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (!ignore) {
+          setError(err instanceof Error ? err.message : "Failed to load stock conflicts.");
+        }
+      })
       .finally(() => {
         if (!ignore) setLoading(false);
       });
@@ -131,6 +148,13 @@ export default function StockConflictsPage() {
 
       {/* KPI Cards */}
       <ConflictSummaryCards conflicts={conflicts} />
+
+      {error && (
+        <div className="alert-error text-xs">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Controls & Search */}
       <div className="card flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-xl border border-ink-150 shadow-2xs">

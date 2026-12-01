@@ -48,6 +48,9 @@ export const batches = pgTable(
     index("batches_store_med_active_idx")
       .on(t.storeId, t.medicineId, t.expiryDate, t.id)
       .where(sql`${t.qtyOnHand} > 0`),
+    index("batches_tenant_store_expiry_active_idx")
+      .on(t.tenantId, t.storeId, t.expiryDate)
+      .where(sql`${t.qtyOnHand} > 0`),
   ],
 );
 
