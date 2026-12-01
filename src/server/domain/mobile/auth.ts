@@ -6,7 +6,12 @@ import { db as defaultDb } from "../../db";
 import { mobileDevices, mobileSessions } from "../../db/schema/mobile";
 import { users, memberships, roles, stores } from "../../db/schema/platform";
 
-const JWT_SECRET = process.env.MOBILE_JWT_SECRET || process.env.AUTH_SECRET || "mediflow-mobile-secret-key-32-chars-long";
+function getMobileJwtSecret(): string {
+  const configured = process.env.MOBILE_JWT_SECRET?.trim() || process.env.AUTH_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "test") return "test-only-mobile-jwt-secret-32-chars";
+  throw new Error("MOBILE_JWT_SECRET or AUTH_SECRET environment variable is required");
+}
 
 export interface MobileJwtPayload {
   sub: string; // userId
@@ -37,16 +42,19 @@ export function signAccessToken(payload: Omit<MobileJwtPayload, "exp">, ttlSecon
   const fullPayload: MobileJwtPayload = { ...payload, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
   const header = b64UrlEnc(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const data = `${header}.${b64UrlEnc(JSON.stringify(fullPayload))}`;
-  return `${data}.${crypto.createHmac("sha256", JWT_SECRET).update(data).digest("base64url")}`;
+  return `${data}.${crypto.createHmac("sha256", getMobileJwtSecret()).update(data).digest("base64url")}`;
 }
 
 export function verifyAccessToken(token: string): MobileJwtPayload | null {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const data = `${parts[0]}.${parts[1]}`;
-  const expectedSig = crypto.createHmac("sha256", JWT_SECRET).update(data).digest("base64url");
-  if (!crypto.timingSafeEqual(Buffer.from(parts[2]), Buffer.from(expectedSig))) return null;
   try {
+    const expectedSig = crypto.createHmac("sha256", getMobileJwtSecret()).update(data).digest("base64url");
+    const sigBuf = Buffer.from(parts[2]);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length) return null;
+    if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
     const payload = JSON.parse(b64UrlDec(parts[1])) as MobileJwtPayload;
     return payload.exp < Math.floor(Date.now() / 1000) ? null : payload;
   } catch {
