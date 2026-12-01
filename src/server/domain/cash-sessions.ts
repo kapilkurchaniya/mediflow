@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema, type DbOrTx, type Tx } from "@/server/db";
 import type { AuthCtx } from "@/server/rbac";
+import { verifyPassword } from "@/server/auth";
 import { DomainError } from "@/server/errors";
 import { writeAudit } from "@/server/audit";
 import { canStoreManageShifts } from "@/server/domain/stores";
@@ -35,7 +36,8 @@ export const CloseShiftInputSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
   /** Count of each banknote/coin denomination counted at shift closing. */
   denominations: z.record(z.string(), z.number().int().min(0)).optional(),
-  /** Supervisor PIN authorization if variance exceeds ₹500 (50,000 paise). */
+  /** Supervisor email & password/PIN authorization if variance exceeds ₹500 (50,000 paise). */
+  supervisorEmail: z.string().trim().email().optional(),
   supervisorPin: z.string().trim().optional(),
 });
 export type CloseShiftInput = z.infer<typeof CloseShiftInputSchema>;
@@ -509,17 +511,49 @@ export async function closeShift(
 
   // 2b. Discrepancy Authorization Guard: Threshold = ₹500 (50,000 paise)
   const DISCREPANCY_THRESHOLD_PAISE = 50000;
+  let verifiedSupervisorEmail: string | null = null;
   if (Math.abs(difference) > DISCREPANCY_THRESHOLD_PAISE) {
     const isSupervisor =
       ctx.permissions.has("settings.manage") ||
       ctx.permissions.has("user.manage") ||
       ctx.permissions.has("report.all_stores");
 
-    if (!isSupervisor && (!parsed.supervisorPin || parsed.supervisorPin.trim().length < 4)) {
-      throw new DomainError(
-        "SUPERVISOR_REQUIRED",
-        `Cash drawer discrepancy exceeds ₹500 (${difference < 0 ? "Shortage" : "Overage"} of ₹${(Math.abs(difference) / 100).toFixed(2)}). Supervisor PIN authorization is required to close this shift.`
-      );
+    if (!isSupervisor) {
+      if (!parsed.supervisorEmail || !parsed.supervisorPin) {
+        throw new DomainError(
+          "SUPERVISOR_REQUIRED",
+          `Cash drawer discrepancy exceeds ₹500 (${difference < 0 ? "Shortage" : "Overage"} of ₹${(Math.abs(difference) / 100).toFixed(2)}). Supervisor authorization is required to close this shift.`
+        );
+      }
+
+      const [supervisor] = await tx
+        .select({
+          email: schema.users.email,
+          passwordHash: schema.users.passwordHash,
+        })
+        .from(schema.memberships)
+        .innerJoin(schema.users, eq(schema.memberships.userId, schema.users.id))
+        .innerJoin(schema.roles, eq(schema.memberships.roleId, schema.roles.id))
+        .where(
+          and(
+            eq(schema.memberships.tenantId, ctx.tenantId),
+            eq(schema.memberships.status, "active"),
+            inArray(schema.roles.key, ["owner", "manager", "admin"]),
+            sql`lower(${schema.users.email}) = ${parsed.supervisorEmail.toLowerCase()}`,
+          ),
+        )
+        .limit(1);
+
+      const ok =
+        Boolean(supervisor?.passwordHash) &&
+        (await verifyPassword(parsed.supervisorPin, supervisor.passwordHash as string));
+      if (!ok) {
+        throw new DomainError(
+          "SUPERVISOR_AUTH_FAILED",
+          "Invalid supervisor credentials for shift discrepancy override."
+        );
+      }
+      verifiedSupervisorEmail = supervisor.email;
     }
   }
 
@@ -531,8 +565,8 @@ export async function closeShift(
       notesBuilder += `[Closing Denominations: ${denomSummary}]\n`;
     }
   }
-  if (parsed.supervisorPin) {
-    notesBuilder += `[Supervisor Authorized: PIN verified for ₹${(Math.abs(difference) / 100).toFixed(2)} variance]\n`;
+  if (verifiedSupervisorEmail) {
+    notesBuilder += `[Supervisor Authorized: ${verifiedSupervisorEmail} verified for ₹${(Math.abs(difference) / 100).toFixed(2)} variance]\n`;
   }
   if (parsed.notes) {
     notesBuilder += `[Closing Note: ${parsed.notes}]\n`;

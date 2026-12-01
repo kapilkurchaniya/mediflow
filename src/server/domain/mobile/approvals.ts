@@ -64,9 +64,22 @@ export async function createApprovalRequest(
 
 export async function listPendingApprovals(
   db: typeof defaultDb,
-  input: { tenantId: string; storeId?: string; approverUserId: string },
+  input: { tenantId: string; storeId?: string; approverUserId: string; allowedStoreIds?: string[] | "all" },
 ) {
-  const storeFilter = input.storeId ? sql`AND r.store_id = ${input.storeId}::uuid` : sql``;
+  if (input.allowedStoreIds && input.allowedStoreIds !== "all") {
+    if (input.storeId && !input.allowedStoreIds.includes(input.storeId)) {
+      throw new Error("STORE_ACCESS_DENIED: Actor does not have access to this store");
+    }
+    if (input.allowedStoreIds.length === 0) {
+      return [];
+    }
+  }
+
+  const storeFilter = input.storeId
+    ? sql`AND r.store_id = ${input.storeId}::uuid`
+    : input.allowedStoreIds && input.allowedStoreIds !== "all"
+      ? sql`AND r.store_id IN (${sql.join(input.allowedStoreIds.map((id) => sql`${id}::uuid`), sql`, `)})`
+      : sql``;
   const res = await db.execute(sql`
     SELECT r.id, r.tenant_id, r.store_id, r.request_type, r.ref_id, r.requested_by,
            r.snapshot_payload, r.snapshot_hash, r.status, r.expires_at, r.created_at,
@@ -93,18 +106,22 @@ export async function issueApprovalChallenge(
     approverUserId: string;
     deviceId: string;
     sessionId: string;
+    actorScope?: { allStores: boolean; storeIds: string[] };
   },
 ) {
   return await db.transaction(async (tx) => {
     // 1. Lock the request to serialize challenge issuance
     const reqRes = await tx.execute(sql`
-      SELECT id, tenant_id, requested_by, snapshot_hash, status, expires_at
+      SELECT id, tenant_id, store_id, requested_by, snapshot_hash, status, expires_at
       FROM remote_approval_requests
       WHERE id = ${input.requestId}::uuid AND tenant_id = ${input.tenantId}::uuid
       FOR UPDATE
     `);
     const req = reqRes.rows[0] as Record<string, unknown> | undefined;
     if (!req) throw new Error("REQUEST_NOT_FOUND");
+    if (input.actorScope && !input.actorScope.allStores && !input.actorScope.storeIds.includes(String(req.store_id ?? ""))) {
+      throw new Error("STORE_ACCESS_DENIED: Approver does not have access to this store");
+    }
     if (req.status !== "pending") throw new Error(`REQUEST_NOT_PENDING: Request status is ${req.status}`);
     if (new Date(req.expires_at as string) <= new Date()) throw new Error("REQUEST_EXPIRED");
     if (req.requested_by === input.approverUserId) {
@@ -163,6 +180,7 @@ export async function decideApproval(
     decision: "approved" | "rejected";
     decisionReason?: string;
     idempotencyKey: string;
+    actorScope?: { allStores: boolean; storeIds: string[] };
   },
 ) {
   return await db.transaction(async (tx) => {
@@ -185,6 +203,9 @@ export async function decideApproval(
     `);
     const req = reqRes.rows[0] as Record<string, unknown> | undefined;
     if (!req) throw new Error("REQUEST_NOT_FOUND");
+    if (input.actorScope && !input.actorScope.allStores && !input.actorScope.storeIds.includes(String(req.store_id ?? ""))) {
+      throw new Error("STORE_ACCESS_DENIED: Approver does not have access to this store");
+    }
     if (req.status !== "pending") throw new Error(`REQUEST_ALREADY_DECIDED: Current status is ${req.status}`);
     if (new Date(req.expires_at as string) <= new Date()) throw new Error("REQUEST_EXPIRED");
     if (req.requested_by === input.approverUserId) {
