@@ -19,17 +19,24 @@ export async function GET(req: NextRequest) {
       tenantId: auth.context.tenantId,
       storeId,
       approverUserId: auth.context.userId,
+      allowedStoreIds: auth.context.allStores ? "all" : auth.context.storeIds,
     });
 
     return NextResponse.json({ success: true, data: items }, { status: 200 });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: (err as Error)?.message }, { status: 500 });
+    const msg = (err as Error)?.message || "";
+    if (msg.includes("STORE_ACCESS_DENIED")) {
+      return NextResponse.json({ success: false, error: "STORE_ACCESS_DENIED" }, { status: 403 });
+    }
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await requireMobileAuth(req);
+    const auth = await requireMobileAuth(req, {
+      allowedRoles: ["owner", "manager", "admin", "pharmacist", "cashier"],
+    });
     if (!auth.authorized) return auth.response;
 
     const body = await req.json();
@@ -37,6 +44,10 @@ export async function POST(req: NextRequest) {
 
     if (!storeId || !requestType || !refId || !payload) {
       return NextResponse.json({ success: false, error: "INVALID_REQUEST", message: "storeId, requestType, refId, payload required" }, { status: 400 });
+    }
+
+    if (!auth.context.allStores && !auth.context.storeIds.includes(storeId)) {
+      return NextResponse.json({ success: false, error: "STORE_ACCESS_DENIED" }, { status: 403 });
     }
 
     const created = await createApprovalRequest(db, {
@@ -50,7 +61,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, data: created }, { status: 201 });
-  } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: (err as Error)?.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

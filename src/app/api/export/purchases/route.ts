@@ -2,6 +2,7 @@ import { db, schema } from "@/server/db";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
 import { getAuthCtx, can } from "@/server/rbac";
 import { format } from "date-fns";
+import { escapeCsvCell } from "@/lib/csv";
 
 export async function GET(request: Request) {
   try {
@@ -62,15 +63,15 @@ export async function GET(request: Request) {
     ].join(","));
 
     for (const { purchase, supplier } of purchases) {
-      const supName = (supplier?.name || "").replace(/"/g, '""');
+      const supName = supplier?.name || "";
       const gstin = supplier?.gstin || "";
 
       csvRows.push([
-        `"${purchase.purchaseNo}"`,
-        `"${purchase.supplierInvoiceNo}"`,
-        `"${purchase.invoiceDate}"`,
-        `"${supName}"`,
-        `"${gstin}"`,
+        escapeCsvCell(purchase.purchaseNo),
+        escapeCsvCell(purchase.supplierInvoiceNo),
+        escapeCsvCell(purchase.invoiceDate),
+        escapeCsvCell(supName),
+        escapeCsvCell(gstin),
         ((purchase.grossAmount || 0) / 100).toFixed(2),
         ((purchase.discountAmount || 0) / 100).toFixed(2),
         ((purchase.taxableAmount || 0) / 100).toFixed(2),
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
         ((purchase.sgst || 0) / 100).toFixed(2),
         ((purchase.igst || 0) / 100).toFixed(2),
         ((purchase.totalAmount || 0) / 100).toFixed(2),
-        `"${purchase.status}"`
+        escapeCsvCell(purchase.status),
       ].join(","));
     }
 
