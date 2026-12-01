@@ -38,8 +38,8 @@ export function RegisterDeviceModal({
     try {
       const nextCode = await getNextDeviceCodeAction(targetStoreId);
       setCode(nextCode);
-    } catch {
-      // ignore
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not suggest next device code.");
     } finally {
       setSuggesting(false);
     }

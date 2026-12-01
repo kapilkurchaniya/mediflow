@@ -10,7 +10,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const query = searchParams.get("q") || "";
     const limitParam = searchParams.get("limit");
-    const limit = limitParam ? Math.min(Math.max(1, parseInt(limitParam, 10)), 50) : 25;
+    const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : 25;
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(1, parsedLimit), 50) : 25;
 
     const items = await searchPosMedicines(db, ctx, query, limit);
 
