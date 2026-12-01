@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { db, schema } from "@/server/db";
 import { eq, and, lte } from "drizzle-orm";
@@ -7,39 +8,52 @@ import { recordWorkerSuccess, recordWorkerFailure } from "@/server/observability
 
 export const dynamic = "force-dynamic";
 
+function isValidCronToken(token: string | undefined, expected: string | undefined): boolean {
+  if (!expected || !token) return false;
+  const a = Buffer.from(token);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
   const token = authHeader?.replace(/^Bearer\s+/i, "").trim();
 
-  // If CRON_SECRET is configured, enforce Bearer authentication
-  if (env.CRON_SECRET && token !== env.CRON_SECRET) {
+  if (!isValidCronToken(token, env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    const today = new Date().toISOString().split("T")[0];
-
-    // Find all pending due reminders across active tenants
-    const dueReminders = await db
-      .select({
-        id: schema.reminders.id,
-        tenantId: schema.reminders.tenantId,
-      })
-      .from(schema.reminders)
-      .where(
-        and(
-          eq(schema.reminders.status, "pending"),
-          lte(schema.reminders.scheduledDate, today)
-        )
-      )
-      .limit(200);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
     let enqueuedCount = 0;
 
     await db.transaction(async (tx) => {
+      const dueReminders = await tx
+        .select({
+          id: schema.reminders.id,
+          tenantId: schema.reminders.tenantId,
+        })
+        .from(schema.reminders)
+        .where(
+          and(
+            eq(schema.reminders.status, "pending"),
+            lte(schema.reminders.scheduledDate, today)
+          )
+        )
+        .for("update", { skipLocked: true })
+        .limit(200);
+
       for (const r of dueReminders) {
-        await enqueue(tx, r.tenantId, "reminder.send", { reminderId: r.id });
-        enqueuedCount++;
+        const [claimed] = await tx
+          .update(schema.reminders)
+          .set({ status: "queued" })
+          .where(and(eq(schema.reminders.id, r.id), eq(schema.reminders.status, "pending")))
+          .returning({ id: schema.reminders.id });
+        if (claimed) {
+          await enqueue(tx, r.tenantId, "reminder.send", { reminderId: r.id });
+          enqueuedCount++;
+        }
       }
     });
 
