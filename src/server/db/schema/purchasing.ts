@@ -39,21 +39,25 @@ export const suppliers = pgTable(
   (t) => [index("suppliers_tenant_idx").on(t.tenantId)],
 );
 
-export const purchaseOrders = pgTable("purchase_orders", {
-  id: id(),
-  tenantId: tenantId(),
-  storeId: storeId(),
-  poNo: text("po_no").notNull(),
-  supplierId: uuid("supplier_id").notNull().references(() => suppliers.id),
-  status: text("status").notNull().default("draft"), // draft | approved | sent | received | cancelled
-  expectedDate: date("expected_date"),
-  notes: text("notes"),
-  estimatedTotal: money("estimated_total"),
-  createdBy: uuid("created_by").notNull(),
-  approvedBy: uuid("approved_by"),
-  approvedAt: timestamp("approved_at", { withTimezone: true }),
-  createdAt: createdAt(),
-});
+export const purchaseOrders = pgTable(
+  "purchase_orders",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    storeId: storeId(),
+    poNo: text("po_no").notNull(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id),
+    status: text("status").notNull().default("draft"), // draft | approved | sent | received | cancelled
+    expectedDate: date("expected_date"),
+    notes: text("notes"),
+    estimatedTotal: money("estimated_total"),
+    createdBy: uuid("created_by").notNull(),
+    approvedBy: uuid("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("po_tenant_store_status_idx").on(t.tenantId, t.storeId, t.status, t.createdAt)],
+);
 
 export const purchaseOrderItems = pgTable("purchase_order_items", {
   id: id(),
@@ -100,6 +104,7 @@ export const purchases = pgTable(
   (t) => [
     uniqueIndex("purchases_supplier_invoice_uq").on(t.tenantId, t.supplierId, t.supplierInvoiceNo),
     index("purchases_store_date_idx").on(t.storeId, t.invoiceDate),
+    index("purchases_tenant_store_status_date_idx").on(t.tenantId, t.storeId, t.status, t.invoiceDate),
   ],
 );
 
