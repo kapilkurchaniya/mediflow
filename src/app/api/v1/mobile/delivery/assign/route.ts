@@ -27,14 +27,19 @@ export async function POST(req: NextRequest) {
       deliveryOrderId,
       targetStaffUserId,
       actorUserId: auth.context.userId,
+      actorScope: {
+        role: auth.context.role,
+        allStores: auth.context.allStores,
+        storeIds: auth.context.storeIds,
+      },
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (err: unknown) {
     const msg = (err as Error)?.message || "Internal server error";
-    if (msg.includes("STAFF_STORE_ACCESS_DENIED") || msg.includes("STAFF_MEMBERSHIP_SUSPENDED")) {
+    if (msg.includes("STAFF_STORE_ACCESS_DENIED") || msg.includes("STAFF_MEMBERSHIP_SUSPENDED") || msg.includes("STORE_ACCESS_DENIED")) {
       return NextResponse.json({ success: false, error: "STAFF_UNAUTHORIZED", message: msg }, { status: 403 });
     }
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
