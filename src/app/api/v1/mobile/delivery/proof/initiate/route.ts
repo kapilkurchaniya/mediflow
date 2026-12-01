@@ -37,10 +37,19 @@ export async function POST(req: NextRequest) {
       fileType,
       uploadedBy: auth.context.userId,
       idempotencyKey,
+      actorScope: {
+        role: auth.context.role,
+        allStores: auth.context.allStores,
+        storeIds: auth.context.storeIds,
+      },
     });
 
     return NextResponse.json({ success: true, data: result.proof, replayed: result.replayed }, { status: 201 });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: (err as Error)?.message }, { status: 500 });
+    const msg = (err as Error)?.message || "";
+    if (msg.includes("STORE_ACCESS_DENIED") || msg.includes("DELIVERY_STAFF_MISMATCH")) {
+      return NextResponse.json({ success: false, error: "FORBIDDEN" }, { status: 403 });
+    }
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }
