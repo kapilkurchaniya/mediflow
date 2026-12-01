@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { refreshMobileSession } from "@/server/domain/mobile/auth";
+import { checkMobileAuthRateLimit, getClientIp } from "@/server/domain/mobile/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rl = checkMobileAuthRateLimit(`mobile_refresh:${ip}`, 30, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: "RATE_LIMITED", message: "Too many refresh requests. Please try again shortly." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+      );
+    }
+
     const body = await req.json();
     const { refreshToken } = body;
 
@@ -32,6 +42,6 @@ export async function POST(req: NextRequest) {
     if (msg.includes("INVALID_REFRESH_TOKEN")) {
       return NextResponse.json({ success: false, error: "INVALID_REFRESH_TOKEN", message: "Refresh token not found or invalid" }, { status: 401 });
     }
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: "Internal server error" }, { status: 500 });
   }
 }
