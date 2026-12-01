@@ -174,6 +174,20 @@ export async function postContraVoucher(params: PostContraParams): Promise<{
     throw new Error("Source and destination accounts cannot be the same.");
   }
 
+  const validAccounts = await tx
+    .select({ id: schema.accounts.id })
+    .from(schema.accounts)
+    .where(
+      and(
+        eq(schema.accounts.tenantId, tenantId),
+        eq(schema.accounts.isActive, true),
+        inArray(schema.accounts.id, [fromAccountId, toAccountId]),
+      ),
+    );
+  if (validAccounts.length !== 2) {
+    throw new Error("Invalid or inactive ledger account selected for this tenant.");
+  }
+
   const defaultNarration =
     direction === "cash_to_bank"
       ? "Cash deposited into bank"
@@ -240,6 +254,37 @@ export async function postStandaloneNote(params: PostStandaloneNoteParams): Prom
 
   await assertAccountingPeriodOpen(tx, { tenantId, entryDate, storeId });
   const accounts = await getOrSeedAccounts(tx, tenantId);
+
+  const [validCounter] = await tx
+    .select({ id: schema.accounts.id })
+    .from(schema.accounts)
+    .where(
+      and(
+        eq(schema.accounts.id, counterAccountId),
+        eq(schema.accounts.tenantId, tenantId),
+        eq(schema.accounts.isActive, true),
+      ),
+    )
+    .limit(1);
+  if (!validCounter) {
+    throw new Error("Invalid or inactive counter ledger account for this tenant.");
+  }
+
+  const [validParty] =
+    partyType === "customer"
+      ? await tx
+          .select({ id: schema.customers.id })
+          .from(schema.customers)
+          .where(and(eq(schema.customers.id, partyId), eq(schema.customers.tenantId, tenantId)))
+          .limit(1)
+      : await tx
+          .select({ id: schema.suppliers.id })
+          .from(schema.suppliers)
+          .where(and(eq(schema.suppliers.id, partyId), eq(schema.suppliers.tenantId, tenantId)))
+          .limit(1);
+  if (!validParty) {
+    throw new Error(`Invalid ${partyType} selected for this tenant.`);
+  }
 
   const partyControlAccountId = partyType === "customer" ? accounts.debtors : accounts.creditors;
   if (!partyControlAccountId) {

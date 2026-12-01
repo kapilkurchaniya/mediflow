@@ -74,7 +74,20 @@ export async function GET(req: NextRequest) {
   const orderId = searchParams.get("id");
 
   if (orderId) {
-    // Single order lookup — must belong to the key's tenant
+    const parsedOrderId = z.string().uuid().safeParse(orderId);
+    if (!parsedOrderId.success) {
+      return NextResponse.json({ error: "Invalid order id" }, { status: 400 });
+    }
+
+    // Single order lookup — must belong to the key's tenant (and store when store-scoped)
+    const singleConditions = [
+      eq(schema.externalOrders.id, parsedOrderId.data),
+      eq(schema.externalOrders.tenantId, auth.tenantId),
+    ];
+    if (auth.storeId) {
+      singleConditions.push(eq(schema.externalOrders.storeId, auth.storeId));
+    }
+
     const [order] = await db
       .select({
         id: schema.externalOrders.id,
@@ -87,12 +100,7 @@ export async function GET(req: NextRequest) {
         createdAt: schema.externalOrders.createdAt,
       })
       .from(schema.externalOrders)
-      .where(
-        and(
-          eq(schema.externalOrders.id, orderId),
-          eq(schema.externalOrders.tenantId, auth.tenantId),
-        ),
-      )
+      .where(and(...singleConditions))
       .limit(1);
 
     if (!order) {
