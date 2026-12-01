@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db, schema } from "@/server/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { authenticateDevice } from "@/server/domain/devices/auth";
 import { requirePermission, type AuthCtx } from "@/server/rbac";
 import type { Permission } from "@/lib/permissions";
@@ -17,7 +17,7 @@ export async function authenticatePosRequest(req: NextRequest): Promise<AuthCtx>
   if (authHeader && (authHeader.startsWith("Bearer mf_dev_") || authHeader.startsWith("mf_dev_"))) {
     const dev = await authenticateDevice(db, authHeader);
 
-    // Resolve an authorized user in this tenant to bind cashier identity
+    // Resolve an active user in this tenant to bind cashier identity
     const [membership] = await db
       .select({
         userId: schema.memberships.userId,
@@ -27,7 +27,12 @@ export async function authenticatePosRequest(req: NextRequest): Promise<AuthCtx>
       })
       .from(schema.memberships)
       .innerJoin(schema.users, eq(schema.memberships.userId, schema.users.id))
-      .where(eq(schema.memberships.tenantId, dev.tenantId))
+      .where(
+        and(
+          eq(schema.memberships.tenantId, dev.tenantId),
+          eq(schema.memberships.status, "active"),
+        ),
+      )
       .limit(1);
 
     let userId = membership?.userId;
@@ -44,21 +49,29 @@ export async function authenticatePosRequest(req: NextRequest): Promise<AuthCtx>
           pharmacistRegNo: schema.users.pharmacistRegNo,
         })
         .from(schema.devices)
-        .leftJoin(schema.users, eq(schema.devices.createdBy, schema.users.id))
-        .where(eq(schema.devices.id, dev.deviceId))
+        .innerJoin(schema.users, eq(schema.devices.createdBy, schema.users.id))
+        .innerJoin(
+          schema.memberships,
+          and(
+            eq(schema.memberships.userId, schema.users.id),
+            eq(schema.memberships.tenantId, dev.tenantId),
+            eq(schema.memberships.status, "active"),
+          ),
+        )
+        .where(and(eq(schema.devices.id, dev.deviceId), eq(schema.devices.tenantId, dev.tenantId)))
         .limit(1);
 
-      if (deviceRow?.userId) {
-        userId = deviceRow.userId;
-        userName = deviceRow.userName || userName;
-        userEmail = deviceRow.userEmail || userEmail;
-        pharmacistRegNo = deviceRow.pharmacistRegNo || null;
-      } else {
-        const [anyUser] = await db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email }).from(schema.users).limit(1);
-        userId = anyUser?.id || "00000000-0000-0000-0000-000000000001";
-        userName = anyUser?.name || userName;
-        userEmail = anyUser?.email || userEmail;
+      if (!deviceRow?.userId) {
+        throw new DomainError(
+          "UNAUTHORIZED",
+          "No active tenant membership found for this POS device.",
+        );
       }
+
+      userId = deviceRow.userId;
+      userName = deviceRow.userName || userName;
+      userEmail = deviceRow.userEmail || userEmail;
+      pharmacistRegNo = deviceRow.pharmacistRegNo || null;
     }
 
     return {

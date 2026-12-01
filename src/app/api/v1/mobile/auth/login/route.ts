@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { loginMobile } from "@/server/domain/mobile/auth";
+import { checkMobileAuthRateLimit, getClientIp } from "@/server/domain/mobile/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,15 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { email, password, deviceUuid, deviceName, platform, pushToken } = body;
+
+    const ip = getClientIp(req.headers);
+    const rl = checkMobileAuthRateLimit(`mobile_login:${ip}:${String(email ?? "").toLowerCase()}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: "RATE_LIMITED", message: "Too many login attempts. Please try again shortly." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+      );
+    }
 
     if (!email || !password || !deviceUuid || !deviceName || !platform) {
       return NextResponse.json(
@@ -36,6 +46,6 @@ export async function POST(req: NextRequest) {
     if (msg.includes("MEMBERSHIP_INACTIVE")) {
       return NextResponse.json({ success: false, error: "MEMBERSHIP_INACTIVE", message: "Account membership is suspended or inactive" }, { status: 403 });
     }
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: "Internal server error" }, { status: 500 });
   }
 }

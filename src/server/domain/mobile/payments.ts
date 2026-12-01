@@ -8,6 +8,7 @@ import { postPayment } from "../payments";
 import { sha256 } from "./auth";
 import type { AuthCtx } from "../../rbac";
 import { createRazorpayQrCode, verifyRazorpaySignature } from "./razorpay-client";
+import { assertDeliveryOrderAccess, type MobileActorScope } from "./delivery";
 
 export { verifyRazorpaySignature };
 
@@ -24,10 +25,11 @@ export async function createDeliveryUpiIntent(
     tenantId: string;
     deliveryOrderId: string;
     actorUserId: string;
+    actorScope?: MobileActorScope;
   },
 ) {
   const orderRes = await db.execute(sql`
-    SELECT d.id, d.tenant_id, d.store_id, d.sale_id, d.payment_status,
+    SELECT d.id, d.tenant_id, d.store_id, d.sale_id, d.payment_status, d.delivery_staff_user_id,
            s.invoice_no, s.total_amount, s.paid_amount, s.customer_id, s.customer_name
     FROM delivery_orders d
     JOIN sales s ON d.sale_id = s.id
@@ -35,6 +37,7 @@ export async function createDeliveryUpiIntent(
   `);
   const order = orderRes.rows[0] as Record<string, unknown> | undefined;
   if (!order) throw new Error("DELIVERY_ORDER_NOT_FOUND");
+  assertDeliveryOrderAccess(order, input.actorUserId, input.actorScope);
   if (order.payment_status === "verified") throw new Error("PAYMENT_ALREADY_VERIFIED");
 
   const outstandingPaise = Math.max(0, Number(order.total_amount) - Number(order.paid_amount));
@@ -239,11 +242,16 @@ export async function collectCashForDelivery(
     deliveryOrderId: string;
     amountPaise: number;
     actorUserId: string;
+    actorScope?: MobileActorScope;
   },
 ) {
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error("INVALID_AMOUNT: amountPaise must be a positive integer");
+  }
+
   return await db.transaction(async (tx) => {
     const orderRes = await tx.execute(sql`
-      SELECT d.id, d.tenant_id, d.store_id, d.sale_id, d.payment_status,
+      SELECT d.id, d.tenant_id, d.store_id, d.sale_id, d.payment_status, d.delivery_staff_user_id,
              s.customer_id, s.total_amount, s.paid_amount
       FROM delivery_orders d
       JOIN sales s ON d.sale_id = s.id
@@ -252,6 +260,10 @@ export async function collectCashForDelivery(
     `);
     const order = orderRes.rows[0] as Record<string, unknown> | undefined;
     if (!order) throw new Error("DELIVERY_ORDER_NOT_FOUND");
+    assertDeliveryOrderAccess(order, input.actorUserId, input.actorScope);
+    if (order.payment_status === "verified" || order.payment_status === "collected") {
+      throw new Error("PAYMENT_ALREADY_COLLECTED");
+    }
 
     // Post cash payment via postPayment
     await postPayment(

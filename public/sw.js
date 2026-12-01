@@ -18,12 +18,12 @@ const PRECACHE_ASSETS = [
   "/icons/icon-512.png",
 ];
 
-// Install: Precache offline shell and branding assets
+// Install: Precache offline shell and branding assets (wait for safe activation trigger)
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(PRECACHE_ASSETS);
-    }).then(() => self.skipWaiting()),
+    }),
   );
 });
 
@@ -75,17 +75,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 4. Static assets: Cache-first with network fallback
+  // 4. Static assets: Cache-first with network fallback (never cache /sw.js itself)
   const isStatic =
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/") ||
-    url.pathname.endsWith(".png") ||
-    url.pathname.endsWith(".svg") ||
-    url.pathname.endsWith(".ico") ||
-    url.pathname.endsWith(".woff2") ||
-    url.pathname.endsWith(".woff") ||
-    url.pathname.endsWith(".css") ||
-    url.pathname.endsWith(".js");
+    url.pathname !== "/sw.js" &&
+    (url.pathname.startsWith("/_next/static/") ||
+      url.pathname.startsWith("/icons/") ||
+      url.pathname.endsWith(".png") ||
+      url.pathname.endsWith(".svg") ||
+      url.pathname.endsWith(".ico") ||
+      url.pathname.endsWith(".woff2") ||
+      url.pathname.endsWith(".woff") ||
+      url.pathname.endsWith(".css") ||
+      url.pathname.endsWith(".js"));
 
   if (isStatic) {
     event.respondWith(

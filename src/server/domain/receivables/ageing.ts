@@ -47,13 +47,13 @@ export async function getReceivablesAgeingReport(
 
   // Find distinct customer IDs from sales
   const matchingSales = await d
-    .select({
+    .selectDistinct({
       customerId: schema.sales.customerId,
     })
     .from(schema.sales)
     .where(and(...customerConditions));
 
-  let candidateIds = [...new Set(matchingSales.map((s) => s.customerId).filter(Boolean))] as string[];
+  let candidateIds = matchingSales.map((s) => s.customerId).filter(Boolean) as string[];
 
   // If search filter is active, filter candidate IDs by name or phone
   if (search && candidateIds.length > 0) {
@@ -73,16 +73,13 @@ export async function getReceivablesAgeingReport(
     candidateIds = matchedCustomers.map((c) => c.id);
   }
 
-  // 2. Fetch exposure and ageing metrics for all candidate customers
-  const customerExposures: CustomerExposure[] = [];
-  for (const cId of candidateIds) {
-    const exp = await getCustomerExposure(tenantId, cId, storeScope, asOfDate, mode, d);
-    if (exp) {
-      if (!onlyOverdue || exp.isOverdue) {
-        customerExposures.push(exp);
-      }
-    }
-  }
+  // 2. Fetch exposure and ageing metrics for all candidate customers concurrently
+  const exposures = await Promise.all(
+    candidateIds.map((cId) => getCustomerExposure(tenantId, cId, storeScope, asOfDate, mode, d)),
+  );
+  const customerExposures: CustomerExposure[] = exposures.filter(
+    (exp): exp is CustomerExposure => Boolean(exp) && (!onlyOverdue || exp!.isOverdue),
+  );
 
   // Sort by highest net exposure first
   customerExposures.sort((a, b) => b.netExposure - a.netExposure);

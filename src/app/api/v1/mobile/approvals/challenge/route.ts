@@ -25,17 +25,21 @@ export async function POST(req: NextRequest) {
       approverUserId: auth.context.userId,
       deviceId: auth.context.deviceId,
       sessionId: auth.context.sessionId,
+      actorScope: {
+        allStores: auth.context.allStores,
+        storeIds: auth.context.storeIds,
+      },
     });
 
     return NextResponse.json({ success: true, data: challenge }, { status: 201 });
   } catch (err: unknown) {
     const msg = (err as Error)?.message || "Internal server error";
-    if (msg.includes("SELF_APPROVAL_PROHIBITED")) {
-      return NextResponse.json({ success: false, error: "SELF_APPROVAL_PROHIBITED", message: msg }, { status: 403 });
+    if (msg.includes("SELF_APPROVAL_PROHIBITED") || msg.includes("STORE_ACCESS_DENIED")) {
+      return NextResponse.json({ success: false, error: "FORBIDDEN", message: msg }, { status: 403 });
     }
     if (msg.includes("REQUEST_NOT_FOUND") || msg.includes("REQUEST_NOT_PENDING") || msg.includes("REQUEST_EXPIRED")) {
       return NextResponse.json({ success: false, error: "INVALID_STATE", message: msg }, { status: 400 });
     }
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

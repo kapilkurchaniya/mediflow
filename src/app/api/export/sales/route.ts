@@ -2,6 +2,7 @@ import { db, schema } from "@/server/db";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
 import { getAuthCtx, can } from "@/server/rbac";
 import { format } from "date-fns";
+import { escapeCsvCell } from "@/lib/csv";
 
 export async function GET(request: Request) {
   try {
@@ -36,13 +37,32 @@ export async function GET(request: Request) {
 
     const sales = await db
       .select({
-        sale: schema.sales,
-        customer: schema.customers,
+        sale: {
+          invoiceNo: schema.sales.invoiceNo,
+          completedAt: schema.sales.completedAt,
+          createdAt: schema.sales.createdAt,
+          customerName: schema.sales.customerName,
+          doctorName: schema.sales.doctorName,
+          taxableAmount: schema.sales.taxableAmount,
+          cgst: schema.sales.cgst,
+          sgst: schema.sales.sgst,
+          igst: schema.sales.igst,
+          roundOff: schema.sales.roundOff,
+          totalAmount: schema.sales.totalAmount,
+          paidAmount: schema.sales.paidAmount,
+          creditAmount: schema.sales.creditAmount,
+          status: schema.sales.status,
+        },
+        customer: {
+          name: schema.customers.name,
+          phone: schema.customers.phone,
+        },
       })
       .from(schema.sales)
       .leftJoin(schema.customers, eq(schema.sales.customerId, schema.customers.id))
       .where(and(...conditions))
-      .orderBy(desc(schema.sales.createdAt));
+      .orderBy(desc(schema.sales.createdAt))
+      .limit(10000);
 
     const csvRows: string[] = [];
     // Header
@@ -67,17 +87,17 @@ export async function GET(request: Request) {
     for (const { sale, customer } of sales) {
       const dateStr = format(new Date(sale.completedAt ?? sale.createdAt!), "yyyy-MM-dd");
       const timeStr = format(new Date(sale.completedAt ?? sale.createdAt!), "HH:mm:ss");
-      const custName = (customer?.name || sale.customerName || "Walk-in").replace(/"/g, '""');
+      const custName = customer?.name || sale.customerName || "Walk-in";
       const custPhone = customer?.phone || "";
-      const doc = (sale.doctorName || "").replace(/"/g, '""');
+      const doc = sale.doctorName || "";
 
       csvRows.push([
-        `"${sale.invoiceNo}"`,
-        `"${dateStr}"`,
-        `"${timeStr}"`,
-        `"${custName}"`,
-        `"${custPhone}"`,
-        `"${doc}"`,
+        escapeCsvCell(sale.invoiceNo),
+        escapeCsvCell(dateStr),
+        escapeCsvCell(timeStr),
+        escapeCsvCell(custName),
+        escapeCsvCell(custPhone),
+        escapeCsvCell(doc),
         ((sale.taxableAmount || 0) / 100).toFixed(2),
         ((sale.cgst || 0) / 100).toFixed(2),
         ((sale.sgst || 0) / 100).toFixed(2),
@@ -86,7 +106,7 @@ export async function GET(request: Request) {
         ((sale.totalAmount || 0) / 100).toFixed(2),
         ((sale.paidAmount || 0) / 100).toFixed(2),
         ((sale.creditAmount || 0) / 100).toFixed(2),
-        `"${sale.status}"`
+        escapeCsvCell(sale.status),
       ].join(","));
     }
 

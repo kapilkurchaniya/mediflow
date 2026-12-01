@@ -21,10 +21,15 @@ export async function GET(req: NextRequest) {
       storeId,
       deliveryStaffUserId: auth.context.userId,
       isManager,
+      allowedStoreIds: auth.context.allStores ? "all" : auth.context.storeIds,
     });
 
     return NextResponse.json({ success: true, data: items }, { status: 200 });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: (err as Error)?.message }, { status: 500 });
+    const msg = (err as Error)?.message || "";
+    if (msg.includes("STORE_ACCESS_DENIED")) {
+      return NextResponse.json({ success: false, error: "STORE_ACCESS_DENIED" }, { status: 403 });
+    }
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

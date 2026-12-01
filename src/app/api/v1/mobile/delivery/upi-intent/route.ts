@@ -23,14 +23,22 @@ export async function POST(req: NextRequest) {
       tenantId: auth.context.tenantId,
       deliveryOrderId,
       actorUserId: auth.context.userId,
+      actorScope: {
+        role: auth.context.role,
+        allStores: auth.context.allStores,
+        storeIds: auth.context.storeIds,
+      },
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 201 });
   } catch (err: unknown) {
     const msg = (err as Error)?.message || "Internal server error";
+    if (msg.includes("STORE_ACCESS_DENIED") || msg.includes("DELIVERY_STAFF_MISMATCH")) {
+      return NextResponse.json({ success: false, error: "FORBIDDEN" }, { status: 403 });
+    }
     if (msg.includes("PAYMENT_ALREADY_VERIFIED") || msg.includes("NO_OUTSTANDING_BALANCE")) {
       return NextResponse.json({ success: false, error: "INVALID_PAYMENT_STATE", message: msg }, { status: 400 });
     }
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

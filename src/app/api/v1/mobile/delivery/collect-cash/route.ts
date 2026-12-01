@@ -15,9 +15,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { deliveryOrderId, amountPaise } = body;
 
-    if (!deliveryOrderId || !amountPaise || amountPaise <= 0) {
+    if (!deliveryOrderId || !Number.isInteger(amountPaise) || amountPaise <= 0) {
       return NextResponse.json(
-        { success: false, error: "INVALID_REQUEST", message: "deliveryOrderId and positive amountPaise required" },
+        { success: false, error: "INVALID_REQUEST", message: "deliveryOrderId and positive integer amountPaise required" },
         { status: 400 },
       );
     }
@@ -27,10 +27,22 @@ export async function POST(req: NextRequest) {
       deliveryOrderId,
       amountPaise,
       actorUserId: auth.context.userId,
+      actorScope: {
+        role: auth.context.role,
+        allStores: auth.context.allStores,
+        storeIds: auth.context.storeIds,
+      },
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: (err as Error)?.message }, { status: 500 });
+    const msg = (err as Error)?.message || "";
+    if (msg.includes("STORE_ACCESS_DENIED") || msg.includes("DELIVERY_STAFF_MISMATCH")) {
+      return NextResponse.json({ success: false, error: "FORBIDDEN" }, { status: 403 });
+    }
+    if (msg.includes("PAYMENT_ALREADY_COLLECTED")) {
+      return NextResponse.json({ success: false, error: "PAYMENT_ALREADY_COLLECTED" }, { status: 400 });
+    }
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

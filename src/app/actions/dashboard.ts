@@ -65,11 +65,11 @@ export async function getDashboardStats(dateRange?: { from?: string | null; to?:
       ),
     db.execute(sql`
       SELECT COUNT(*) as count FROM (
-        SELECT m.id, m.name, COALESCE(SUM(b.qty_on_hand), 0) as total_qty, m.reorder_level
+        SELECT m.id
         FROM ${schema.medicines} m
         LEFT JOIN ${schema.batches} b ON m.id = b.medicine_id AND b.store_id = ${ctx.storeId} AND b.tenant_id = ${ctx.tenantId}
         WHERE m.tenant_id = ${ctx.tenantId} AND m.is_active = true
-        GROUP BY m.id, m.name, m.reorder_level
+        GROUP BY m.id, m.reorder_level
         HAVING COALESCE(SUM(b.qty_on_hand), 0) <= COALESCE(m.reorder_level, 10)
       ) as subquery
     `),

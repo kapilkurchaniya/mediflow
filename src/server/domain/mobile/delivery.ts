@@ -25,6 +25,27 @@ function validateMagicBytes(buf: Buffer, mime: string): boolean {
   return false;
 }
 
+export interface MobileActorScope {
+  role: string;
+  allStores: boolean;
+  storeIds: string[];
+}
+
+export function assertDeliveryOrderAccess(
+  order: { store_id?: unknown; delivery_staff_user_id?: unknown },
+  actorUserId: string,
+  actorScope?: MobileActorScope,
+) {
+  if (!actorScope) return;
+  const orderStoreId = String(order.store_id ?? "");
+  if (!actorScope.allStores && !actorScope.storeIds.includes(orderStoreId)) {
+    throw new Error("STORE_ACCESS_DENIED: Actor does not have access to this store");
+  }
+  if (actorScope.role === "delivery_staff" && order.delivery_staff_user_id !== actorUserId) {
+    throw new Error("DELIVERY_STAFF_MISMATCH: Order is not assigned to this delivery staff member");
+  }
+}
+
 export async function assignDeliveryOrder(
   db: typeof defaultDb,
   input: {
@@ -32,6 +53,7 @@ export async function assignDeliveryOrder(
     deliveryOrderId: string;
     targetStaffUserId: string;
     actorUserId: string;
+    actorScope?: MobileActorScope;
   },
 ) {
   return await db.transaction(async (tx) => {
@@ -43,6 +65,9 @@ export async function assignDeliveryOrder(
     `);
     const order = orderRes.rows[0] as Record<string, unknown> | undefined;
     if (!order) throw new Error("DELIVERY_ORDER_NOT_FOUND");
+    if (input.actorScope && !input.actorScope.allStores && !input.actorScope.storeIds.includes(String(order.store_id ?? ""))) {
+      throw new Error("STORE_ACCESS_DENIED: Actor does not have access to this store");
+    }
     if (order.delivery_status === "delivered") throw new Error("CANNOT_REASSIGN_DELIVERED_ORDER");
 
     // Validate target staff active membership and store access
@@ -92,12 +117,26 @@ export async function listAssignedDeliveries(
     storeId?: string;
     deliveryStaffUserId: string;
     isManager: boolean;
+    allowedStoreIds?: string[] | "all";
   },
 ) {
+  if (input.allowedStoreIds && input.allowedStoreIds !== "all") {
+    if (input.storeId && !input.allowedStoreIds.includes(input.storeId)) {
+      throw new Error("STORE_ACCESS_DENIED: Actor does not have access to this store");
+    }
+    if (input.allowedStoreIds.length === 0) {
+      return [];
+    }
+  }
+
   const staffFilter = input.isManager
     ? sql``
     : sql`AND d.delivery_staff_user_id = ${input.deliveryStaffUserId}::uuid`;
-  const storeFilter = input.storeId ? sql`AND d.store_id = ${input.storeId}::uuid` : sql``;
+  const storeFilter = input.storeId
+    ? sql`AND d.store_id = ${input.storeId}::uuid`
+    : input.allowedStoreIds && input.allowedStoreIds !== "all"
+      ? sql`AND d.store_id IN (${sql.join(input.allowedStoreIds.map((id) => sql`${id}::uuid`), sql`, `)})`
+      : sql``;
 
   const res = await db.execute(sql`
     SELECT d.id, d.tenant_id, d.store_id, d.sale_id, d.delivery_staff_user_id,
@@ -124,6 +163,7 @@ export async function transitionDeliveryOrder(
     toStatus: "in_transit" | "delivered" | "failed";
     actorUserId: string;
     notes?: string;
+    actorScope?: MobileActorScope;
   },
 ) {
   return await db.transaction(async (tx) => {
@@ -135,6 +175,7 @@ export async function transitionDeliveryOrder(
     `);
     const order = orderRes.rows[0] as Record<string, unknown> | undefined;
     if (!order) throw new Error("DELIVERY_ORDER_NOT_FOUND");
+    assertDeliveryOrderAccess(order, input.actorUserId, input.actorScope);
 
     // Validate legal transition
     const curr = order.delivery_status as string;
@@ -203,8 +244,22 @@ export async function initiateProofUpload(
     fileType: "image/jpeg" | "image/png" | "application/pdf";
     uploadedBy: string;
     idempotencyKey: string;
+    actorScope?: MobileActorScope;
   },
 ) {
+  const [order] = await db
+    .select({
+      id: deliveryOrders.id,
+      store_id: deliveryOrders.storeId,
+      delivery_staff_user_id: deliveryOrders.deliveryStaffUserId,
+    })
+    .from(deliveryOrders)
+    .where(and(eq(deliveryOrders.id, input.deliveryOrderId), eq(deliveryOrders.tenantId, input.tenantId)))
+    .limit(1);
+
+  if (!order) throw new Error("DELIVERY_ORDER_NOT_FOUND");
+  assertDeliveryOrderAccess(order, input.uploadedBy, input.actorScope);
+
   const existing = await db
     .select()
     .from(deliveryProofs)
@@ -244,11 +299,26 @@ export async function completeProofUpload(
     fileSizeBytes: number;
     fileType: "image/jpeg" | "image/png" | "application/pdf";
     actorUserId: string;
+    actorScope?: MobileActorScope;
   },
 ) {
   if (input.fileSizeBytes <= 0 || input.fileSizeBytes > 10 * 1024 * 1024) {
     throw new Error("INVALID_FILE_SIZE: Proof file size must be between 1 byte and 10MB");
   }
+
+  const [proofRow] = await db
+    .select({
+      proofId: deliveryProofs.id,
+      store_id: deliveryOrders.storeId,
+      delivery_staff_user_id: deliveryOrders.deliveryStaffUserId,
+    })
+    .from(deliveryProofs)
+    .innerJoin(deliveryOrders, eq(deliveryProofs.deliveryOrderId, deliveryOrders.id))
+    .where(and(eq(deliveryProofs.tenantId, input.tenantId), eq(deliveryProofs.id, input.proofId)))
+    .limit(1);
+
+  if (!proofRow) throw new Error("PROOF_NOT_FOUND");
+  assertDeliveryOrderAccess(proofRow, input.actorUserId, input.actorScope);
 
   // Validate magic bytes against MIME type
   const isValidMagic = validateMagicBytes(input.fileBuffer, input.fileType);

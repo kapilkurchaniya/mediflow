@@ -2,6 +2,7 @@ import { db, schema } from "@/server/db";
 import { eq, and, desc, sql, lte } from "drizzle-orm";
 import { getAuthCtx, can } from "@/server/rbac";
 import { format, addDays } from "date-fns";
+import { escapeCsvCell } from "@/lib/csv";
 
 export async function GET(request: Request) {
   try {
@@ -38,13 +39,25 @@ export async function GET(request: Request) {
 
     const batches = await db
       .select({
-        batch: schema.batches,
-        medicine: schema.medicines,
+        batch: {
+          batchNo: schema.batches.batchNo,
+          expiryDate: schema.batches.expiryDate,
+          qtyOnHand: schema.batches.qtyOnHand,
+          purchaseRate: schema.batches.purchaseRate,
+          mrp: schema.batches.mrp,
+          saleRate: schema.batches.saleRate,
+          status: schema.batches.status,
+        },
+        medicine: {
+          name: schema.medicines.name,
+          genericName: schema.medicines.genericName,
+        },
       })
       .from(schema.batches)
       .innerJoin(schema.medicines, eq(schema.batches.medicineId, schema.medicines.id))
       .where(and(...conditions))
-      .orderBy(schema.batches.expiryDate);
+      .orderBy(schema.batches.expiryDate)
+      .limit(10000);
 
     const csvRows: string[] = [];
     csvRows.push([
@@ -61,21 +74,21 @@ export async function GET(request: Request) {
     ].join(","));
 
     for (const { batch, medicine } of batches) {
-      const medName = (medicine.name || "").replace(/"/g, '""');
-      const genName = (medicine.genericName || "").replace(/"/g, '""');
+      const medName = medicine.name || "";
+      const genName = medicine.genericName || "";
       const valuation = ((batch.qtyOnHand * batch.purchaseRate) / 100).toFixed(2);
 
       csvRows.push([
-        `"${medName}"`,
-        `"${genName}"`,
-        `"${batch.batchNo}"`,
-        `"${batch.expiryDate}"`,
+        escapeCsvCell(medName),
+        escapeCsvCell(genName),
+        escapeCsvCell(batch.batchNo),
+        escapeCsvCell(batch.expiryDate),
         batch.qtyOnHand,
         ((batch.purchaseRate || 0) / 100).toFixed(2),
         ((batch.mrp || 0) / 100).toFixed(2),
         ((batch.saleRate || batch.mrp || 0) / 100).toFixed(2),
         valuation,
-        `"${batch.status}"`
+        escapeCsvCell(batch.status),
       ].join(","));
     }
 

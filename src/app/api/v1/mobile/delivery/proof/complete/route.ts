@@ -30,14 +30,22 @@ export async function POST(req: NextRequest) {
       fileSizeBytes: fileBuffer.length,
       fileType,
       actorUserId: auth.context.userId,
+      actorScope: {
+        role: auth.context.role,
+        allStores: auth.context.allStores,
+        storeIds: auth.context.storeIds,
+      },
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (err: unknown) {
     const msg = (err as Error)?.message || "Internal server error";
+    if (msg.includes("STORE_ACCESS_DENIED") || msg.includes("DELIVERY_STAFF_MISMATCH")) {
+      return NextResponse.json({ success: false, error: "FORBIDDEN" }, { status: 403 });
+    }
     if (msg.includes("MIME_MAGIC_MISMATCH") || msg.includes("INVALID_FILE_SIZE")) {
       return NextResponse.json({ success: false, error: "VALIDATION_FAILED", message: msg }, { status: 400 });
     }
-    return NextResponse.json({ success: false, error: "INTERNAL_ERROR", message: msg }, { status: 500 });
+    return NextResponse.json({ success: false, error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

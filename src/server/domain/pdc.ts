@@ -48,14 +48,21 @@ export async function registerPdcCheque(input: RegisterPdcInput) {
 export async function depositPdcCheque(params: {
   tx: DbOrTx;
   tenantId: string;
+  storeId?: string;
   pdcId: string;
   payInSlipNo: string;
   depositedAt: string;
 }) {
+  const conditions = [eq(schema.pdcCheques.id, params.pdcId), eq(schema.pdcCheques.tenantId, params.tenantId)];
+  if (params.storeId) {
+    conditions.push(eq(schema.pdcCheques.storeId, params.storeId));
+  }
+
   const [cheque] = await params.tx
     .select()
     .from(schema.pdcCheques)
-    .where(and(eq(schema.pdcCheques.id, params.pdcId), eq(schema.pdcCheques.tenantId, params.tenantId)))
+    .where(and(...conditions))
+    .for("update")
     .limit(1);
 
   if (!cheque) throw new Error("PDC record not found.");
@@ -82,7 +89,13 @@ export async function clearPdcCheque(params: {
   const [cheque] = await params.tx
     .select()
     .from(schema.pdcCheques)
-    .where(and(eq(schema.pdcCheques.id, params.pdcId), eq(schema.pdcCheques.tenantId, params.tenantId)))
+    .where(
+      and(
+        eq(schema.pdcCheques.id, params.pdcId),
+        eq(schema.pdcCheques.tenantId, params.tenantId),
+        eq(schema.pdcCheques.storeId, params.storeId),
+      ),
+    )
     .for("update")
     .limit(1);
 
@@ -163,13 +176,20 @@ export async function clearPdcCheque(params: {
 export async function dishonourPdcCheque(params: {
   tx: DbOrTx;
   tenantId: string;
+  storeId?: string;
   pdcId: string;
   reason: string;
 }) {
+  const conditions = [eq(schema.pdcCheques.id, params.pdcId), eq(schema.pdcCheques.tenantId, params.tenantId)];
+  if (params.storeId) {
+    conditions.push(eq(schema.pdcCheques.storeId, params.storeId));
+  }
+
   const [cheque] = await params.tx
     .select()
     .from(schema.pdcCheques)
-    .where(and(eq(schema.pdcCheques.id, params.pdcId), eq(schema.pdcCheques.tenantId, params.tenantId)))
+    .where(and(...conditions))
+    .for("update")
     .limit(1);
 
   if (!cheque) throw new Error("PDC record not found.");

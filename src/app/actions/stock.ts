@@ -1,7 +1,7 @@
 "use server";
 
 import { db, schema } from "@/server/db";
-import { eq, and, desc, or, sql, lte } from "drizzle-orm";
+import { eq, and, desc, or, sql, lte, inArray } from "drizzle-orm";
 import { recordStockMovement } from "@/server/domain/stock";
 import { writeAudit } from "@/server/audit";
 import { requirePermission, checkPermission } from "@/server/rbac";
@@ -660,6 +660,58 @@ export const commitOcrStockUpdateAction = protectedAction("inventory.adjust")
     const updatedCount = await db.transaction(async (tx) => {
       let processed = 0;
 
+      // Batch pre-load medicines & manufacturers by lowercase name to avoid N+1 queries
+      const missingMedNames = Array.from(
+        new Set(
+          parsedInput.items
+            .filter((i) => !i.medicineId)
+            .map((i) => i.medicineName.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      );
+      const medByLowerName = new Map<string, { id: string; schedule: string | null }>();
+      if (missingMedNames.length > 0) {
+        const matchedMeds = await tx
+          .select({
+            id: schema.medicines.id,
+            name: schema.medicines.name,
+            schedule: schema.medicines.schedule,
+          })
+          .from(schema.medicines)
+          .where(
+            and(
+              eq(schema.medicines.tenantId, ctx.tenantId),
+              inArray(sql`lower(${schema.medicines.name})`, missingMedNames),
+            ),
+          );
+        for (const m of matchedMeds) {
+          medByLowerName.set(m.name.trim().toLowerCase(), { id: m.id, schedule: m.schedule });
+        }
+      }
+
+      const mfgLowerNames = Array.from(
+        new Set(
+          parsedInput.items
+            .map((i) => i.manufacturer?.trim().toLowerCase())
+            .filter((n): n is string => Boolean(n)),
+        ),
+      );
+      const mfgByLowerName = new Map<string, string>();
+      if (mfgLowerNames.length > 0) {
+        const matchedMfgs = await tx
+          .select({ id: schema.manufacturers.id, name: schema.manufacturers.name })
+          .from(schema.manufacturers)
+          .where(
+            and(
+              eq(schema.manufacturers.tenantId, ctx.tenantId),
+              inArray(sql`lower(${schema.manufacturers.name})`, mfgLowerNames),
+            ),
+          );
+        for (const mf of matchedMfgs) {
+          mfgByLowerName.set(mf.name.trim().toLowerCase(), mf.id);
+        }
+      }
+
       for (const item of parsedInput.items) {
         const itemSchedule = normalizeDrugSchedule(item.schedule);
         const itemRxRequired = item.rxRequired ?? scheduleRequiresRx(itemSchedule);
@@ -667,16 +719,8 @@ export const commitOcrStockUpdateAction = protectedAction("inventory.adjust")
         let existingSchedule: string | null = null;
 
         if (!medicineId) {
-          const [existingMed] = await tx
-            .select({ id: schema.medicines.id, schedule: schema.medicines.schedule })
-            .from(schema.medicines)
-            .where(
-              and(
-                eq(schema.medicines.tenantId, ctx.tenantId),
-                sql`lower(${schema.medicines.name}) = lower(${item.medicineName})`,
-              ),
-            )
-            .limit(1);
+          const medKey = item.medicineName.trim().toLowerCase();
+          const existingMed = medByLowerName.get(medKey);
 
           if (existingMed) {
             medicineId = existingMed.id;
@@ -685,24 +729,17 @@ export const commitOcrStockUpdateAction = protectedAction("inventory.adjust")
             let manufacturerId: string | null = null;
             const mfgName = item.manufacturer?.trim();
             if (mfgName) {
-              const [existingMfg] = await tx
-                .select({ id: schema.manufacturers.id })
-                .from(schema.manufacturers)
-                .where(
-                  and(
-                    eq(schema.manufacturers.tenantId, ctx.tenantId),
-                    sql`lower(${schema.manufacturers.name}) = lower(${mfgName})`,
-                  ),
-                )
-                .limit(1);
-              if (existingMfg) {
-                manufacturerId = existingMfg.id;
+              const mfgKey = mfgName.toLowerCase();
+              const cachedMfgId = mfgByLowerName.get(mfgKey);
+              if (cachedMfgId) {
+                manufacturerId = cachedMfgId;
               } else {
                 const [createdMfg] = await tx
                   .insert(schema.manufacturers)
                   .values({ tenantId: ctx.tenantId, name: mfgName })
                   .returning({ id: schema.manufacturers.id });
                 manufacturerId = createdMfg.id;
+                mfgByLowerName.set(mfgKey, createdMfg.id);
               }
             }
 
@@ -731,6 +768,7 @@ export const commitOcrStockUpdateAction = protectedAction("inventory.adjust")
               })
               .returning({ id: schema.medicines.id });
             medicineId = createdMed.id;
+            medByLowerName.set(medKey, { id: createdMed.id, schedule: itemSchedule });
           } else {
             throw new Error(
               `Medicine "${item.medicineName}" is not in your catalog. Enable "Create missing medicines in catalog" or remove the row.`,

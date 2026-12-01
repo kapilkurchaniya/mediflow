@@ -65,7 +65,9 @@ export async function depositPdcAction(input: {
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const ctx = await requirePermission("accounting.post");
-    await depositPdcCheque({ tx: db, tenantId: ctx.tenantId, ...input });
+    await db.transaction((tx) =>
+      depositPdcCheque({ tx, tenantId: ctx.tenantId, storeId: ctx.storeId, ...input }),
+    );
     revalidatePath("/dashboard/accounting/pdc");
     return { success: true };
   } catch (err: unknown) {
@@ -103,7 +105,15 @@ export async function dishonourPdcAction(input: {
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const ctx = await requirePermission("accounting.post");
-    await dishonourPdcCheque({ tx: db, tenantId: ctx.tenantId, pdcId: input.pdcId, reason: input.reason });
+    await db.transaction((tx) =>
+      dishonourPdcCheque({
+        tx,
+        tenantId: ctx.tenantId,
+        storeId: ctx.storeId,
+        pdcId: input.pdcId,
+        reason: input.reason,
+      }),
+    );
     revalidatePath("/dashboard/accounting/pdc");
     return { success: true };
   } catch (err: unknown) {
