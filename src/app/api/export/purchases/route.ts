@@ -37,13 +37,29 @@ export async function GET(request: Request) {
 
     const purchases = await db
       .select({
-        purchase: schema.purchases,
-        supplier: schema.suppliers,
+        purchase: {
+          purchaseNo: schema.purchases.purchaseNo,
+          supplierInvoiceNo: schema.purchases.supplierInvoiceNo,
+          invoiceDate: schema.purchases.invoiceDate,
+          grossAmount: schema.purchases.grossAmount,
+          discountAmount: schema.purchases.discountAmount,
+          taxableAmount: schema.purchases.taxableAmount,
+          cgst: schema.purchases.cgst,
+          sgst: schema.purchases.sgst,
+          igst: schema.purchases.igst,
+          totalAmount: schema.purchases.totalAmount,
+          status: schema.purchases.status,
+        },
+        supplier: {
+          name: schema.suppliers.name,
+          gstin: schema.suppliers.gstin,
+        },
       })
       .from(schema.purchases)
       .innerJoin(schema.suppliers, eq(schema.purchases.supplierId, schema.suppliers.id))
       .where(and(...conditions))
-      .orderBy(desc(schema.purchases.invoiceDate));
+      .orderBy(desc(schema.purchases.invoiceDate))
+      .limit(10000);
 
     const csvRows: string[] = [];
     csvRows.push([

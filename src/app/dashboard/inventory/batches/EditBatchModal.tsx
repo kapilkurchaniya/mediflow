@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Edit2, X, Check, Loader2, AlertCircle, ShieldAlert, Trash2 } from "lucide-react";
 import { updateBatch, removeOrRecallBatchStock } from "@/app/actions/stock";
@@ -107,9 +107,21 @@ export function EditBatchButton({
     setAdjustDelta("");
     setAdjustReason("adjustment");
     setAdjustNote("");
+    setShowRemovePanel(false);
     setError(null);
     setIsOpen(true);
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isSubmitting && !isRemoving) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, isSubmitting, isRemoving]);
 
   const targetBaseQty =
     upp > 1
@@ -179,13 +191,18 @@ export function EditBatchButton({
           <div
             className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in duration-150 text-left"
             onClick={(e) => {
-              if (e.target === e.currentTarget && !isSubmitting) setIsOpen(false);
+              if (e.target === e.currentTarget && !isSubmitting && !isRemoving) setIsOpen(false);
             }}
           >
-            <div className="card w-full max-w-xl max-h-[92vh] flex flex-col shadow-xl animate-in zoom-in-95 duration-150 overflow-hidden">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-batch-title"
+              className="card w-full max-w-xl max-h-[92vh] flex flex-col shadow-xl animate-in zoom-in-95 duration-150 overflow-hidden"
+            >
             <div className="flex items-center justify-between border-b border-ink-150 px-5 py-4 shrink-0">
               <div>
-                <h3 className="text-base font-semibold text-ink-900">Edit Batch &amp; Stock</h3>
+                <h3 id="edit-batch-title" className="text-base font-semibold text-ink-900">Edit Batch &amp; Stock</h3>
                 <p className="text-[12.5px] text-ink-500">
                   {batch.medicineName}
                   {upp > 1 ? ` · 1 ${packUnit} = ${upp} ${looseUnit}s` : ""}
