@@ -63,20 +63,17 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
   );
   const totalUnits = filtered.reduce((acc, c) => acc + c.qtyOnHand, 0);
 
-  // Group by supplier for easy batch return
-  const supplierGroups = new Map<string, ExpiryReturnCandidate[]>();
-  for (const c of filtered) {
-    const key = c.supplierName || "Unknown Supplier";
-    const existing = supplierGroups.get(key) || [];
-    existing.push(c);
-    supplierGroups.set(key, existing);
-  }
+  // Count distinct linked suppliers in the filtered list so KPI matches the supplier filter
+  const linkedSupplierIds = new Set(
+    filtered.map((c) => c.supplierId).filter((id): id is string => Boolean(id)),
+  );
+  const unlinkedCount = filtered.filter((c) => !c.supplierId).length;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Expiry Returns & Stock Recovery"
-        description="Identify near-expiry and expired stock to generate vendor debit notes before cutoff deadlines (B2.3)"
+        description="Identify near-expiry and expired stock to generate vendor debit notes before cutoff deadlines"
         actions={
           <div className="flex items-center gap-2">
             <Link
@@ -99,36 +96,38 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="card p-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Eligible Batches
           </span>
-          <p className="mt-2 text-2xl font-bold num">{filtered.length}</p>
-          <span className="text-xs text-muted-foreground mt-1">
+          <p className="mt-2 text-2xl font-bold num text-ink-900">{filtered.length}</p>
+          <span className="text-xs text-ink-500 mt-1 block">
             {totalUnits} units across inventory
           </span>
         </div>
 
         <div className="card p-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Estimated Reclaim Value
           </span>
-          <p className="mt-2 text-2xl font-bold num text-amber-600 dark:text-amber-400">
+          <p className="mt-2 text-2xl font-bold num text-amber-700">
             {formatINR(totalReclaimValue)}
           </p>
-          <span className="text-xs text-muted-foreground mt-1">
+          <span className="text-xs text-ink-500 mt-1 block">
             Based on purchase cost rate
           </span>
         </div>
 
         <div className="card p-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Vendors With Expired Stock
           </span>
-          <p className="mt-2 text-2xl font-bold num text-blue-600 dark:text-blue-400">
-            {supplierGroups.size}
+          <p className="mt-2 text-2xl font-bold num text-blue-700">
+            {linkedSupplierIds.size}
           </p>
-          <span className="text-xs text-muted-foreground mt-1">
-            Eligible for supplier return
+          <span className="text-xs text-ink-500 mt-1 block">
+            {unlinkedCount > 0
+              ? `Eligible for supplier return (${unlinkedCount} direct / unlinked)`
+              : "Eligible for supplier return"}
           </span>
         </div>
       </div>
@@ -136,7 +135,7 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
       {/* Filters */}
       <div className="card p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-400" />
           <input
             type="text"
             placeholder="Search by medicine, batch number, or supplier..."
@@ -146,12 +145,13 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <Filter className="h-4 w-4 text-muted-foreground" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Filter className="h-4 w-4 text-ink-400 shrink-0" />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "all" | "expired" | "near_expiry")}
-            className="input text-xs w-36"
+            aria-label="Filter by expiry status"
+            className="input text-xs w-auto min-w-[200px]"
           >
             <option value="all">All (Expired &amp; Next 60d)</option>
             <option value="expired">Expired Only</option>
@@ -161,7 +161,8 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
           <select
             value={selectedSupplier}
             onChange={(e) => setSelectedSupplier(e.target.value)}
-            className="input text-xs w-44"
+            aria-label="Filter by supplier"
+            className="input text-xs w-auto min-w-[180px]"
           >
             <option value="all">All Suppliers ({suppliers.length})</option>
             {suppliers.map(([id, name]) => (
@@ -177,9 +178,9 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <thead className="bg-ink-50 border-b border-ink-150 text-xs font-medium text-ink-500 uppercase tracking-wider">
               <tr>
-                <th className="px-4 py-3">Medicine & Batch</th>
+                <th className="px-4 py-3">Medicine &amp; Batch</th>
                 <th className="px-4 py-3">Supplier</th>
                 <th className="px-4 py-3">Expiry Date</th>
                 <th className="px-4 py-3">Status</th>
@@ -189,12 +190,12 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-ink-150">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
-                    <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500 mb-2" />
-                    <p className="font-medium">No expired or near-expiry batches found</p>
+                  <td colSpan={8} className="px-4 py-12 text-center text-ink-500">
+                    <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600 mb-2" />
+                    <p className="font-medium text-ink-900">No expired or near-expiry batches found</p>
                     <p className="text-xs mt-1">All inventory batches are well within expiry limits.</p>
                   </td>
                 </tr>
@@ -204,52 +205,52 @@ export function ExpiryReturnsClient({ candidates }: ExpiryReturnsClientProps) {
                   const value = item.qtyOnHand * item.purchaseRate;
 
                   return (
-                    <tr key={item.batchId} className="hover:bg-muted/20">
+                    <tr key={item.batchId} className="hover:bg-ink-50/60">
                       <td className="px-4 py-3">
-                        <span className="font-semibold text-foreground block">
+                        <span className="font-semibold text-ink-900 block">
                           {item.medicineName}
                         </span>
-                        <span className="text-xs font-mono text-muted-foreground">
+                        <span className="text-xs font-mono text-ink-500">
                           Batch: {item.batchNo}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        <span className="font-medium text-foreground flex items-center gap-1 flex-wrap">
-                          <Truck className="h-3 w-3 text-muted-foreground shrink-0" />
+                        <span className="font-medium text-ink-800 flex items-center gap-1 flex-wrap">
+                          <Truck className="h-3 w-3 text-ink-400 shrink-0" />
                           {item.supplierName || "Direct / Local"}
                           {item.isPendingSupplier && (
-                            <span className="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 text-[10px]">
+                            <span className="badge badge-warning text-[10px]">
                               Unregistered
                             </span>
                           )}
                         </span>
                         {item.purchaseNo && (
-                          <span className="text-[11px] text-muted-foreground block num">
+                          <span className="text-[11px] text-ink-500 block num">
                             GRN: {item.purchaseNo}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs num font-semibold whitespace-nowrap">
+                      <td className="px-4 py-3 text-xs num font-semibold text-ink-800 whitespace-nowrap">
                         {item.expiryDate}
                       </td>
                       <td className="px-4 py-3 text-xs">
                         {isExpired ? (
-                          <span className="badge bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300 font-semibold text-[11px]">
+                          <span className="badge badge-danger font-semibold text-[11px]">
                             Expired
                           </span>
                         ) : (
-                          <span className="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 font-semibold text-[11px]">
+                          <span className="badge badge-warning font-semibold text-[11px]">
                             Near Expiry
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right font-bold num text-foreground">
+                      <td className="px-4 py-3 text-right font-bold num text-ink-900">
                         {item.qtyOnHand}
                       </td>
-                      <td className="px-4 py-3 text-right num text-xs">
+                      <td className="px-4 py-3 text-right num text-xs text-ink-700">
                         {formatINR(item.purchaseRate)}
                       </td>
-                      <td className="px-4 py-3 text-right num font-semibold text-amber-600 dark:text-amber-400">
+                      <td className="px-4 py-3 text-right num font-semibold text-amber-700">
                         {formatINR(value)}
                       </td>
                       <td className="px-4 py-3 text-right">
