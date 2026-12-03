@@ -1,9 +1,20 @@
 import { cache } from "react";
-import { unstable_cache } from "next/cache";
+import * as nextCache from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 
-const fetchTenantCategories = unstable_cache(
+function wrapCache<TArgs extends unknown[], TResult>(
+  fn: (...args: TArgs) => Promise<TResult>,
+  keyParts: string[],
+  options: { revalidate?: number | false; tags?: string[] },
+): (...args: TArgs) => Promise<TResult> {
+  if (typeof nextCache.unstable_cache === "function") {
+    return nextCache.unstable_cache(fn, keyParts, options);
+  }
+  return fn;
+}
+
+const fetchTenantCategories = wrapCache(
   async (tenantId: string) => {
     return db
       .select()
@@ -15,7 +26,7 @@ const fetchTenantCategories = unstable_cache(
   { revalidate: 60, tags: ["tenant-categories"] },
 );
 
-const fetchTenantManufacturers = unstable_cache(
+const fetchTenantManufacturers = wrapCache(
   async (tenantId: string) => {
     return db
       .select()

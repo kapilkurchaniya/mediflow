@@ -8,8 +8,19 @@ import { writeAudit } from "@/server/audit";
 import { recordStockMovement } from "@/server/domain/stock";
 import { DEFAULT_GST_RATE_BP, isValidGstRateBp } from "@/lib/regulatory";
 import { normalizeMedicineSegment, type MedicineSegmentFilter } from "@/lib/inventory/medicine-segments";
-import { revalidatePath, revalidateTag } from "next/cache";
+import * as nextCache from "next/cache";
 import { getCachedCategories, getCachedManufacturers } from "@/server/domain/catalog/cached";
+
+const { revalidatePath } = nextCache;
+function safeRevalidateTag(tag: string) {
+  try {
+    if (typeof nextCache.revalidateTag === "function") {
+      nextCache.revalidateTag(tag, "max");
+    }
+  } catch {
+    // Ignore outside Next.js request context (e.g. unit/integration tests)
+  }
+}
 import { z } from "zod";
 
 // --- Categories ---
@@ -49,11 +60,7 @@ export async function getCategories() {
     )
     .onConflictDoNothing();
 
-  try {
-    revalidateTag("tenant-categories", "max");
-  } catch {
-    // Ignore outside Next.js request context (e.g. unit tests)
-  }
+  safeRevalidateTag("tenant-categories");
 
   return db
     .select()
@@ -93,11 +100,7 @@ export async function createCategory(name: string) {
       })
       .returning();
     revalidatePath("/dashboard/inventory");
-    try {
-      revalidateTag("tenant-categories", "max");
-    } catch {
-      // Ignore outside Next.js request context
-    }
+    safeRevalidateTag("tenant-categories");
     return { success: true, category };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create category" };
@@ -142,11 +145,7 @@ export async function createManufacturer(name: string) {
       })
       .returning();
     revalidatePath("/dashboard/inventory");
-    try {
-      revalidateTag("tenant-manufacturers", "max");
-    } catch {
-      // Ignore outside Next.js request context
-    }
+    safeRevalidateTag("tenant-manufacturers");
     return { success: true, manufacturer };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create manufacturer" };
