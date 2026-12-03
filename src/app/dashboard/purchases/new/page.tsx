@@ -112,6 +112,7 @@ function NewPurchaseForm() {
   const [showManualAddSupplier, setShowManualAddSupplier] = useState(false);
   const [isDraggingBill, setIsDraggingBill] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const dragDepthRef = useRef(0);
 
   useEffect(() => {
@@ -123,7 +124,11 @@ function NewPurchaseForm() {
       });
     }
 
-    getSuppliers("", 500, 0, true).then(setSuppliers).catch(() => {});
+    getSuppliers("", 500, 0, true)
+      .then(setSuppliers)
+      .catch((err: unknown) => {
+        setLoadError((prev) => prev || (err instanceof Error ? err.message : "Failed to load suppliers list."));
+      });
     getMedicines("", 500)
       .then((data) => {
         setMedicines(
@@ -137,7 +142,9 @@ function NewPurchaseForm() {
           }))
         );
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        setLoadError((prev) => prev || (err instanceof Error ? err.message : "Failed to load medicines list."));
+      });
 
     if (poId) {
       getPurchaseOrder(poId)
@@ -173,7 +180,9 @@ function NewPurchaseForm() {
             }
           }
         })
-        .catch(() => {});
+        .catch((err: unknown) => {
+          setLoadError((prev) => prev || (err instanceof Error ? err.message : "Failed to load linked purchase order."));
+        });
     }
   }, [poId]);
 
@@ -318,10 +327,10 @@ function NewPurchaseForm() {
         </div>
       )}
 
-      {state?.error && (
+      {(state?.error || loadError) && (
         <div className="alert alert-error">
           <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{state.error}</span>
+          <span>{state?.error || loadError}</span>
         </div>
       )}
 
