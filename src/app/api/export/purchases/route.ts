@@ -35,34 +35,7 @@ export async function GET(request: Request) {
       conditions.push(lte(schema.purchases.invoiceDate, to));
     }
 
-    const purchases = await db
-      .select({
-        purchase: {
-          purchaseNo: schema.purchases.purchaseNo,
-          supplierInvoiceNo: schema.purchases.supplierInvoiceNo,
-          invoiceDate: schema.purchases.invoiceDate,
-          grossAmount: schema.purchases.grossAmount,
-          discountAmount: schema.purchases.discountAmount,
-          taxableAmount: schema.purchases.taxableAmount,
-          cgst: schema.purchases.cgst,
-          sgst: schema.purchases.sgst,
-          igst: schema.purchases.igst,
-          totalAmount: schema.purchases.totalAmount,
-          status: schema.purchases.status,
-        },
-        supplier: {
-          name: schema.suppliers.name,
-          gstin: schema.suppliers.gstin,
-        },
-      })
-      .from(schema.purchases)
-      .innerJoin(schema.suppliers, eq(schema.purchases.supplierId, schema.suppliers.id))
-      .where(and(...conditions))
-      .orderBy(desc(schema.purchases.invoiceDate))
-      .limit(10000);
-
-    const csvRows: string[] = [];
-    csvRows.push([
+    const headerLine = [
       "GRN Purchase No",
       "Supplier Invoice No",
       "Invoice Date",
@@ -75,37 +48,91 @@ export async function GET(request: Request) {
       "SGST (₹)",
       "IGST (₹)",
       "Total Amount (₹)",
-      "Status"
-    ].join(","));
+      "Status",
+    ].join(",");
 
-    for (const { purchase, supplier } of purchases) {
-      const supName = supplier?.name || "";
-      const gstin = supplier?.gstin || "";
+    const CHUNK_SIZE = 1000;
+    const MAX_EXPORT_ROWS = 50_000;
+    const encoder = new TextEncoder();
 
-      csvRows.push([
-        escapeCsvCell(purchase.purchaseNo),
-        escapeCsvCell(purchase.supplierInvoiceNo),
-        escapeCsvCell(purchase.invoiceDate),
-        escapeCsvCell(supName),
-        escapeCsvCell(gstin),
-        ((purchase.grossAmount || 0) / 100).toFixed(2),
-        ((purchase.discountAmount || 0) / 100).toFixed(2),
-        ((purchase.taxableAmount || 0) / 100).toFixed(2),
-        ((purchase.cgst || 0) / 100).toFixed(2),
-        ((purchase.sgst || 0) / 100).toFixed(2),
-        ((purchase.igst || 0) / 100).toFixed(2),
-        ((purchase.totalAmount || 0) / 100).toFixed(2),
-        escapeCsvCell(purchase.status),
-      ].join(","));
-    }
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          controller.enqueue(encoder.encode(`${headerLine}\n`));
+          let offset = 0;
 
-    const csvContent = csvRows.join("\n");
+          while (offset < MAX_EXPORT_ROWS) {
+            const batchLimit = Math.min(CHUNK_SIZE, MAX_EXPORT_ROWS - offset);
+            const purchases = await db
+              .select({
+                purchase: {
+                  purchaseNo: schema.purchases.purchaseNo,
+                  supplierInvoiceNo: schema.purchases.supplierInvoiceNo,
+                  invoiceDate: schema.purchases.invoiceDate,
+                  grossAmount: schema.purchases.grossAmount,
+                  discountAmount: schema.purchases.discountAmount,
+                  taxableAmount: schema.purchases.taxableAmount,
+                  cgst: schema.purchases.cgst,
+                  sgst: schema.purchases.sgst,
+                  igst: schema.purchases.igst,
+                  totalAmount: schema.purchases.totalAmount,
+                  status: schema.purchases.status,
+                },
+                supplier: {
+                  name: schema.suppliers.name,
+                  gstin: schema.suppliers.gstin,
+                },
+              })
+              .from(schema.purchases)
+              .innerJoin(schema.suppliers, eq(schema.purchases.supplierId, schema.suppliers.id))
+              .where(and(...conditions))
+              .orderBy(desc(schema.purchases.invoiceDate))
+              .limit(batchLimit)
+              .offset(offset);
+
+            if (purchases.length === 0) break;
+
+            const chunkLines: string[] = [];
+            for (const { purchase, supplier } of purchases) {
+              const supName = supplier?.name || "";
+              const gstin = supplier?.gstin || "";
+
+              chunkLines.push([
+                escapeCsvCell(purchase.purchaseNo),
+                escapeCsvCell(purchase.supplierInvoiceNo),
+                escapeCsvCell(purchase.invoiceDate),
+                escapeCsvCell(supName),
+                escapeCsvCell(gstin),
+                ((purchase.grossAmount || 0) / 100).toFixed(2),
+                ((purchase.discountAmount || 0) / 100).toFixed(2),
+                ((purchase.taxableAmount || 0) / 100).toFixed(2),
+                ((purchase.cgst || 0) / 100).toFixed(2),
+                ((purchase.sgst || 0) / 100).toFixed(2),
+                ((purchase.igst || 0) / 100).toFixed(2),
+                ((purchase.totalAmount || 0) / 100).toFixed(2),
+                escapeCsvCell(purchase.status),
+              ].join(","));
+            }
+
+            controller.enqueue(encoder.encode(`${chunkLines.join("\n")}\n`));
+            if (purchases.length < batchLimit) break;
+            offset += purchases.length;
+          }
+
+          controller.close();
+        } catch (streamErr) {
+          controller.error(streamErr);
+        }
+      },
+    });
+
     const filename = `purchase-register-${format(new Date(), "yyyyMMdd-HHmm")}.csv`;
 
-    return new Response(csvContent, {
+    return new Response(stream, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
       },
     });
   } catch (err: unknown) {
