@@ -333,7 +333,7 @@ export function ControlRoomClient({
               }}
               className="btn btn-secondary"
             >
-              <Download className="w-4 h-4" /> Download Diagnostics Bundle (A11.10)
+              <Download className="w-4 h-4" /> Download Diagnostics Bundle
             </button>
           </div>
         </div>
