@@ -8,7 +8,8 @@ import { writeAudit } from "@/server/audit";
 import { recordStockMovement } from "@/server/domain/stock";
 import { DEFAULT_GST_RATE_BP, isValidGstRateBp } from "@/lib/regulatory";
 import { normalizeMedicineSegment, type MedicineSegmentFilter } from "@/lib/inventory/medicine-segments";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { getCachedCategories, getCachedManufacturers } from "@/server/domain/catalog/cached";
 import { z } from "zod";
 
 // --- Categories ---
@@ -34,12 +35,7 @@ const DEFAULT_PHARMACY_CATEGORIES = [
 export async function getCategories() {
   const ctx = await requirePermission("medicine.view");
 
-  const existing = await db
-    .select()
-    .from(schema.categories)
-    .where(eq(schema.categories.tenantId, ctx.tenantId))
-    .orderBy(schema.categories.name);
-
+  const existing = await getCachedCategories(ctx.tenantId);
   if (existing.length > 0) return existing;
 
   // Auto-seed standard Indian pharmacy therapeutic categories on first access
@@ -52,6 +48,12 @@ export async function getCategories() {
       }))
     )
     .onConflictDoNothing();
+
+  try {
+    revalidateTag("tenant-categories", "max");
+  } catch {
+    // Ignore outside Next.js request context (e.g. unit tests)
+  }
 
   return db
     .select()
@@ -91,6 +93,11 @@ export async function createCategory(name: string) {
       })
       .returning();
     revalidatePath("/dashboard/inventory");
+    try {
+      revalidateTag("tenant-categories", "max");
+    } catch {
+      // Ignore outside Next.js request context
+    }
     return { success: true, category };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create category" };
@@ -101,12 +108,7 @@ export async function createCategory(name: string) {
 
 export async function getManufacturers() {
   const ctx = await requirePermission("medicine.view");
-
-  return db
-    .select()
-    .from(schema.manufacturers)
-    .where(eq(schema.manufacturers.tenantId, ctx.tenantId))
-    .orderBy(schema.manufacturers.name);
+  return getCachedManufacturers(ctx.tenantId);
 }
 
 export async function createManufacturer(name: string) {
@@ -140,6 +142,11 @@ export async function createManufacturer(name: string) {
       })
       .returning();
     revalidatePath("/dashboard/inventory");
+    try {
+      revalidateTag("tenant-manufacturers", "max");
+    } catch {
+      // Ignore outside Next.js request context
+    }
     return { success: true, manufacturer };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create manufacturer" };
