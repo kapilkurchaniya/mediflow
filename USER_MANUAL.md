@@ -492,6 +492,7 @@ $$\text{Expected Cash} = \text{Opening Float} + \text{Cash Sales} + \text{Cash R
   - **Shortage (Red):** Physical cash is missing (e.g., `-₹50.00 Short`).
   - **Overage (Amber):** Excess cash in till (e.g., `+₹100.00 Over`).
 - Enter an explanatory note if there is any variance.
+- **Supervisor Discrepancy Guard (> ₹500):** If the cash variance exceeds ₹500 (over or short), the shift can only be closed by a user with supervisor/manager permissions or with verified supervisor credentials (`owner`, `manager`, or `admin`).
 - Click **Confirm & Lock Shift (Z-Report)**.
 - **Z-Report Printout:** Automatically opens the official closing audit slip containing opening float, net sales, expected cash, counted actual cash, variance, cashier signature block, and manager approval line.
 - The shift is permanently locked and stamped in the immutable audit log.
@@ -630,6 +631,14 @@ Open **Inventory → Offline sync conflicts** and click **Investigate / Resolve*
    - Inter-branch transfers only reconcile conflict deficits upon verified physical *receipt* at the destination store (`Receive Transfer`). Dispatch alone does not clear the conflict.
 4. **Dismiss Case (Tab 4):**
    - For administrative duplicates or false alarms, record a mandatory reason note to close the case.
+
+### 6.10 Quarantine Batches & Regulatory Recalls (`Inventory → Quarantine`)
+
+Batches placed on `hold` due to expiry, damage, customer returns of expired goods, or government/manufacturer recalls are tracked in **Inventory → Quarantine** (`/dashboard/inventory/quarantine`) so they can never be sold at the POS counter.
+
+- **Automatic Quarantine:** Expired batches returned during a customer sale return are automatically moved to `hold` status.
+- **Manual Recall / Write-off:** From **Inventory → Batches → Edit**, you can trigger **Recall / Write-off** on any batch with a mandatory reason.
+- **Supplier Follow-up:** From any **Supplier** detail page, click **Quarantine** to review damaged/expired batches linked to that distributor and issue a supplier debit note or expiry claim.
 
 ---
 
@@ -922,7 +931,7 @@ Open **Reconciliation** from a link on the GST Overview or Inward page. It compa
 - **Generate IRN** creates the 64-character invoice reference number and QR code. **View IRN & Signed QR** shows or copies it. **Cancel IRN** works within 24 hours (choose a reason: duplicate invoice, data entry mistake, order cancelled by buyer, others).
 - **Generate E-Way Bill** asks for the **approximate road distance (km)**, **Vehicle Registration Number** and optional **Transporter ID**.
 
-> **Important:** e-invoicing is **switched off** by default and, when your administrator switches it on for practice, it is only a **simulator**. It does **not** connect to the government portal, and numbers it makes are **not valid** for filing. Wait for the live GST connection before relying on it.
+> **Good to know:** e-invoicing supports `off`, `sandbox` (practice/test mode), and `live` GSP/ASP mode depending on your `EINVOICE_MODE` configuration. Only `live` mode transmits to the government NIC/IRP portal; `sandbox` generates test IRNs for training.
 
 ### 14.7 Changing GST rates in bulk (rate rationalisation)
 When the government changes the GST rate on medicines (for example the 12% → 5% change under GST 2.0), you can update many medicines at once. This page isn't in the menu; ask your administrator for the page `/dashboard/gst/rates`.
@@ -932,6 +941,15 @@ When the government changes the GST rate on medicines (for example the 12% → 5
 3. Press **Apply**.
 
 Only the **item master** changes. **Old invoices keep the rate they were issued with**. A record of the change is saved.
+
+### 14.8 Wholesale Delivery Challans & GST Invoice Conversion
+For B2B/institutional dispatches where stock leaves on a delivery challan before final invoicing:
+1. Open **Wholesale** (`/dashboard/wholesale`) to create and manage **Delivery Challans**.
+2. When ready to bill, click **Convert to GST Invoice**. MediFlow converts the challan into a B2B GST Tax Invoice and links you directly to **E-Invoice & E-Way** (`/dashboard/gst/e-invoice`) so you can generate the IRN and E-Way Bill without re-entering line items.
+
+### 14.9 Tally XML & Formula-Safe CSV Exports
+- **Tally Prime XML (`/dashboard/accounting/export`):** Export sales, purchases, and vouchers in Tally-ready XML format.
+- **CSV Registers (`/api/export/sales`, `/api/export/purchases`, `/api/export/batches`):** Export up to 10,000 rows per download with automatic spreadsheet formula-injection neutralization.
 
 ---
 
@@ -1163,35 +1181,29 @@ MediFlow provides a dual-delivery model so pharmacy owners and cashiers can use 
    - A dedicated Apple macOS desktop package for pharmacy owners and managers operating Mac hardware (Apple Silicon M1/M2/M3/M4 & Intel).
    - Features native macOS menu bar integration, system notifications, and built-in Marg ERP keyboard parity tailored to Mac keyboard layouts (`Option ⌥`, `Command ⌘`, `Cmd + Enter`).
 
-4. **Mobile Companion Application (iOS & Android) [Future Scope]**
-   - A dedicated mobile app for pharmacy owners, partners, and store managers.
-   - **Planned Capabilities:**
-     - **Live Store Dashboard:** Real-time counter sales, customer footfall, gross margin, and cash register float tallies.
-     - **Inventory Audits & Camera Scanner:** Use the phone camera as a barcode scanner for physical rack stocktaking and shelf counts.
-     - **Critical Alerts:** Instant push notifications for near-expiry batches, critical low-stock thresholds, and promise order arrivals.
-     - **Customer Khata & Reminders:** Review patient credit balances and send WhatsApp payment reminders directly from your phone.
-     - **Purchase & Delivery Approvals:** Approve purchase orders and distributor bills remotely.
+4. **Mobile Companion Backend & APIs (iOS & Android)**
+   - MediFlow includes device-bound mobile APIs (`/api/v1/mobile/*`) with token-family refresh rotation, rate limiting, and store-scoped RBAC:
+     - **Live Owner Dashboard:** Real-time counter sales, cash float, and store metrics.
+     - **Delivery Dispatch & Field Proof:** Assign deliveries to staff, track status transitions, generate Razorpay UPI QR/payment intents, record cash collection, and upload delivery proof photos.
+     - **Remote Manager Approvals:** Issue and verify time-bound approval challenges for sensitive store actions.
+   - *(Native App Store / Play Store client distribution remains in rollout.)*
 
 ---
 
-### 19.2 Other Planned Roadmap Features
+### 19.2 Feature & Roadmap Status
 
-These features are part of upcoming development phases and are planned for future release:
-
-| Area | Planned feature | Status |
+| Area | Feature | Status |
 |---|---|---|
-| Billing | Offline counter billing with IndexedDB sync (Phase 4) | Completed in A4.6 — transparent failover, offline stock search, outbox sync, and receipt printing |
-| Platforms | Standalone PWA Counter App (Chrome / Edge / Tablet) | Completed (A4.5) — installable from browser with offline shell caching |
-| Platforms | Native Windows desktop `.exe` installer (via Tauri) | In Roadmap (Phase 4) |
-| Platforms | Native macOS desktop `.dmg` application | Future Scope |
-| Platforms | Mobile companion app (iOS & Android) for store owners | Future Scope |
-| Stock | Stock adjustments and write-offs; warehouse transfers; physical stock count | In Roadmap (Phase 3) |
-| Buying | Automated reorder suggestions based on sales velocity | In Roadmap (Phase 3) |
-| People & security | Password reset by email; custom permissions; email invitation delivery | In Roadmap |
-| Multi-branch | Adding branches; branch switcher; chain-wide consolidated reports | In Roadmap (Phase 3) |
-| Accounts | Operational overhead expenses; period locking; year-end closing | In Roadmap (Phase 5) |
-| GST & messaging | Live GSP/ASP e-invoice and e-way bill with government portal; GSTR-2B matching | In Roadmap (Phase 5) |
-| Setup | Import wizard for data from Marg or other software; guided onboarding | In Roadmap (Phase 4 / 6) |
+| Billing | Offline counter billing with IndexedDB sync & controlled SW updates | Completed — transparent failover, offline stock search, outbox sync, and receipt printing |
+| Platforms | Standalone PWA Counter App (Chrome / Edge / Tablet) | Completed — installable from browser with offline shell caching |
+| Platforms | Native Windows desktop `.exe` & macOS `.dmg` | In Progress / Future Scope |
+| Platforms | Mobile Companion APIs (Owner Dashboard, Delivery, Remote Approvals) | Backend Completed (`/api/v1/mobile/*`); native app rollout in progress |
+| Stock | Adjustments, write-offs, quarantine, warehouse transfers, stocktake | Completed |
+| Buying | Automated reorder suggestions, Central POs, Pharma schemes | Completed |
+| Multi-branch | Branch switcher, inter-branch transfers, chain-wide reports | Completed |
+| Accounts | Expenses, PDC cheques, bank reconciliation, period locking, year-end closing, Tally XML | Completed |
+| GST & messaging | GSTR-1/3B worksheets, GSTR-2B reconciliation, Wholesale Challan → GST Invoice, E-Invoice/E-Way (`off`/`sandbox`/`live`) | Completed |
+| Setup | Marg ERP & CSV/Excel migration wizard, AI OCR stock/GRN import | Completed |
 
 ---
 
