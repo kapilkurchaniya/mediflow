@@ -8,8 +8,15 @@ function wrapCache<TArgs extends unknown[], TResult>(
   keyParts: string[],
   options: { revalidate?: number | false; tags?: string[] },
 ): (...args: TArgs) => Promise<TResult> {
-  if (typeof nextCache.unstable_cache === "function") {
-    return nextCache.unstable_cache(fn, keyParts, options);
+  if (process.env.NODE_ENV === "test" || Boolean(process.env.VITEST)) {
+    return fn;
+  }
+  try {
+    if (typeof nextCache.unstable_cache === "function") {
+      return nextCache.unstable_cache(fn, keyParts, options);
+    }
+  } catch {
+    // Fallback when next/cache is partially mocked in tests
   }
   return fn;
 }

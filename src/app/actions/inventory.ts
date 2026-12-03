@@ -13,6 +13,9 @@ import { getCachedCategories, getCachedManufacturers } from "@/server/domain/cat
 
 const { revalidatePath } = nextCache;
 function safeRevalidateTag(tag: string) {
+  if (process.env.NODE_ENV === "test" || Boolean(process.env.VITEST)) {
+    return;
+  }
   try {
     if (typeof nextCache.revalidateTag === "function") {
       nextCache.revalidateTag(tag, "max");
