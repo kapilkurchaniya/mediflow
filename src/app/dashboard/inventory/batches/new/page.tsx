@@ -31,13 +31,16 @@ export default function NewBatchPage() {
   const [isAddMedOpen, setIsAddMedOpen] = useState(false);
   const [packCount, setPackCount] = useState("");
   const [looseCount, setLooseCount] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     getMedicines("", 1000)
       .then((data) => {
         setMedicines(data.map((m) => ({ id: m.medicine.id, name: m.medicine.name, raw: m.medicine })));
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        setLoadError(err instanceof Error ? err.message : "Failed to load medicines list.");
+      });
   }, []);
 
   const [state, formAction, isPending] = useActionState(async (prevState: { error?: string; success?: boolean } | null, formData: FormData) => {
@@ -65,10 +68,10 @@ export default function NewBatchPage() {
 
       <form action={formAction} className="card">
         <div className="card-body !p-6 lg:!p-8">
-          {state?.error && (
+          {(state?.error || loadError) && (
             <div className="alert-error mb-6">
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-              {state.error}
+              {state?.error || loadError}
             </div>
           )}
 

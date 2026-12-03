@@ -63,7 +63,7 @@ export function ReturnsListClient({ returns }: ReturnsListClientProps) {
     <div className="space-y-6">
       <PageHeader
         title="Purchase Returns & Debit Notes"
-        description="Manage returned stock, vendor debit notes, and input tax credit reversals (B2.3)"
+        description="Manage returned stock, vendor debit notes, and input tax credit reversals"
         actions={
           <div className="flex items-center gap-2">
             <Link
@@ -87,38 +87,38 @@ export function ReturnsListClient({ returns }: ReturnsListClientProps) {
       {/* KPI Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="card p-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Total Debit Notes
           </span>
           <p className="mt-2 text-2xl font-bold num">{filtered.length}</p>
-          <span className="text-xs text-muted-foreground mt-1">Processed returns</span>
+          <span className="text-xs text-ink-500 mt-1">Processed returns</span>
         </div>
 
         <div className="card p-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Total Debit Amount
           </span>
           <p className="mt-2 text-2xl font-bold num text-emerald-600 dark:text-emerald-400">
             {formatINR(totalDebitAmount)}
           </p>
-          <span className="text-xs text-muted-foreground mt-1">Credited to vendor accounts</span>
+          <span className="text-xs text-ink-500 mt-1">Credited to vendor accounts</span>
         </div>
 
         <div className="card p-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Input Tax Reversed
           </span>
           <p className="mt-2 text-2xl font-bold num text-blue-600 dark:text-blue-400">
             {formatINR(totalTaxAmount)}
           </p>
-          <span className="text-xs text-muted-foreground mt-1">GST ITC debit reversed</span>
+          <span className="text-xs text-ink-500 mt-1">GST ITC debit reversed</span>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="card p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-500" />
           <input
             type="text"
             placeholder="Search by debit note #, GRN #, supplier, invoice, or reason..."
@@ -129,7 +129,7 @@ export function ReturnsListClient({ returns }: ReturnsListClientProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          <Filter className="h-4 w-4 text-muted-foreground" />
+          <Filter className="h-4 w-4 text-ink-500" />
           <select
             value={selectedSupplier}
             onChange={(e) => setSelectedSupplier(e.target.value)}
@@ -149,7 +149,7 @@ export function ReturnsListClient({ returns }: ReturnsListClientProps) {
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <thead className="bg-ink-50 border-b text-xs font-medium text-ink-500 uppercase tracking-wider">
               <tr>
                 <th className="px-4 py-3">Debit Note #</th>
                 <th className="px-4 py-3">Date</th>
@@ -162,10 +162,10 @@ export function ReturnsListClient({ returns }: ReturnsListClientProps) {
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-ink-150">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-4 py-12 text-center text-ink-500">
                     <RotateCcw className="mx-auto h-8 w-8 opacity-40 mb-2" />
                     <p className="font-medium">No purchase returns found</p>
                     <p className="text-xs mt-1">Create a new debit note or adjust search filters.</p>
@@ -173,17 +173,17 @@ export function ReturnsListClient({ returns }: ReturnsListClientProps) {
                 </tr>
               ) : (
                 filtered.map((r) => (
-                  <tr key={r.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3 font-semibold num text-foreground">
+                  <tr key={r.id} className="hover:bg-ink-50 transition-colors">
+                    <td className="px-4 py-3 font-semibold num text-ink-900">
                       <Link
                         href={`/dashboard/purchases/returns/${r.id}`}
                         className="hover:underline flex items-center gap-1.5 text-primary"
                       >
-                        <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                        <FileText className="h-3.5 w-3.5 text-ink-500" />
                         {r.returnNo}
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-ink-500 whitespace-nowrap">
                       {new Date(r.createdAt).toLocaleDateString("en-IN", {
                         day: "2-digit",
                         month: "short",
@@ -192,32 +192,32 @@ export function ReturnsListClient({ returns }: ReturnsListClientProps) {
                     </td>
                     <td className="px-4 py-3 font-medium">
                       <div className="flex items-center gap-1.5">
-                        <Truck className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                        <Truck className="h-3.5 w-3.5 text-ink-500 shrink-0" />
                         <span className="truncate max-w-[180px]">{r.supplierName}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs">
                       <Link
                         href={`/dashboard/purchases/${r.purchaseId}`}
-                        className="text-muted-foreground hover:text-foreground hover:underline num"
+                        className="text-ink-500 hover:text-ink-900 hover:underline num"
                       >
                         {r.purchaseNo}
                       </Link>
                       {r.supplierInvoiceNo && (
-                        <span className="text-[11px] text-muted-foreground block">
+                        <span className="text-[11px] text-ink-500 block">
                           Inv: {r.supplierInvoiceNo}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground max-w-[200px] truncate">
-                      <span className="inline-block bg-muted px-2 py-0.5 rounded text-[11px] font-medium text-foreground">
+                    <td className="px-4 py-3 text-xs text-ink-500 max-w-[200px] truncate">
+                      <span className="inline-block bg-ink-50 px-2 py-0.5 rounded text-[11px] font-medium text-ink-900">
                         {r.reason}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right num text-xs">
                       {formatINR(r.taxableAmount ?? 0)}
                     </td>
-                    <td className="px-4 py-3 text-right num text-xs text-muted-foreground">
+                    <td className="px-4 py-3 text-right num text-xs text-ink-500">
                       {formatINR(r.taxAmount ?? 0)}
                     </td>
                     <td className="px-4 py-3 text-right num font-semibold text-emerald-600 dark:text-emerald-400">

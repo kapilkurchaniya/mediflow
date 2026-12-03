@@ -98,6 +98,7 @@ export function RegisterClient({
   const [closeDenoms, setCloseDenoms] = useState<Record<string, number>>({});
   const [closeNotes, setCloseNotes] = useState("");
   const [closeUseDenomTally, setCloseUseDenomTally] = useState(true);
+  const [supervisorEmail, setSupervisorEmail] = useState("");
   const [supervisorPin, setSupervisorPin] = useState("");
 
   // Shift duration elapsed live ticker
@@ -221,6 +222,7 @@ export function RegisterClient({
         actualCash: effectiveClosePaise,
         notes: closeNotes.trim() || undefined,
         denominations: closeUseDenomTally ? closeDenoms : undefined,
+        supervisorEmail: supervisorEmail.trim() || undefined,
         supervisorPin: supervisorPin.trim() || undefined,
       };
       const res = await closeShiftAction(payload);
@@ -228,6 +230,7 @@ export function RegisterClient({
         setActionError(res.error);
       } else {
         setIsCloseModalOpen(false);
+        setSupervisorEmail("");
         setSupervisorPin("");
         router.push(`/dashboard/sales/register/z-report/${res.session.id}/print`);
       }
@@ -1085,26 +1088,39 @@ export function RegisterClient({
 
               {/* Supervisor Authorization Guard for Discrepancy > ₹500 */}
               {Math.abs(closeDifferencePaise) > 50000 && (
-                <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 text-amber-950 space-y-2">
+                <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 text-amber-950 space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                     <span>Supervisor Authorization Required (Variance &gt; ₹500)</span>
                   </div>
                   <p className="text-[11.5px] text-amber-800 leading-relaxed">
-                    Drawer variance is {formatINR(Math.abs(closeDifferencePaise))} ({closeDifferencePaise < 0 ? "shortage" : "overage"}). A manager or supervisor PIN is required to authorize and close this shift.
+                    Drawer variance is {formatINR(Math.abs(closeDifferencePaise))} ({closeDifferencePaise < 0 ? "shortage" : "overage"}). If you are not a manager/owner, enter a supervisor&apos;s email and password to authorize closing this shift.
                   </p>
-                  <div className="pt-1">
-                    <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider mb-1">
-                      Supervisor / Manager PIN
-                    </label>
-                    <input
-                      type="password"
-                      maxLength={8}
-                      value={supervisorPin}
-                      onChange={(e) => setSupervisorPin(e.target.value)}
-                      placeholder="Enter 4-digit supervisor PIN"
-                      className="w-full px-3 py-2 text-sm font-mono tracking-widest rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider mb-1">
+                        Supervisor Email
+                      </label>
+                      <input
+                        type="email"
+                        value={supervisorEmail}
+                        onChange={(e) => setSupervisorEmail(e.target.value)}
+                        placeholder="manager@pharmacy.com"
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-amber-900 uppercase tracking-wider mb-1">
+                        Supervisor Password
+                      </label>
+                      <input
+                        type="password"
+                        value={supervisorPin}
+                        onChange={(e) => setSupervisorPin(e.target.value)}
+                        placeholder="Enter supervisor password"
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -1135,15 +1151,16 @@ export function RegisterClient({
               </button>
               <button
                 type="button"
-                disabled={isPending || (Math.abs(closeDifferencePaise) > 50000 && supervisorPin.trim().length < 4)}
+                disabled={
+                  isPending ||
+                  (Math.abs(closeDifferencePaise) > 50000 &&
+                    ((supervisorEmail.trim().length > 0 && supervisorPin.trim().length === 0) ||
+                      (supervisorPin.trim().length > 0 && supervisorEmail.trim().length === 0)))
+                }
                 onClick={handleCloseShift}
                 className="btn btn-primary bg-rose-600 hover:bg-rose-700 text-white text-xs py-2 px-5 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isPending
-                  ? "Closing..."
-                  : Math.abs(closeDifferencePaise) > 50000 && supervisorPin.trim().length < 4
-                  ? "Supervisor PIN Required"
-                  : "Confirm & Lock Shift (Z-Report)"}
+                {isPending ? "Closing..." : "Confirm & Lock Shift (Z-Report)"}
               </button>
             </div>
           </div>

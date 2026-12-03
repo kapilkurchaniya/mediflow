@@ -71,24 +71,24 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Supplier Info */}
         <div className="card p-5 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b pb-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500 border-b pb-2">
             <Truck className="h-4 w-4 text-primary" />
             Supplier Details
           </div>
           <div className="text-sm">
-            <p className="font-bold text-foreground">{returnRecord.supplierName}</p>
+            <p className="font-bold text-ink-900">{returnRecord.supplierName}</p>
             {returnRecord.supplierGstin && (
-              <p className="text-xs font-mono text-muted-foreground mt-0.5">
-                GSTIN: <span className="font-semibold text-foreground">{returnRecord.supplierGstin}</span>
+              <p className="text-xs font-mono text-ink-500 mt-0.5">
+                GSTIN: <span className="font-semibold text-ink-900">{returnRecord.supplierGstin}</span>
               </p>
             )}
             {returnRecord.supplierPhone && (
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-xs text-ink-500 mt-0.5">
                 Phone: {returnRecord.supplierPhone}
               </p>
             )}
             {returnRecord.supplierAddress && (
-              <p className="text-xs text-muted-foreground mt-1 whitespace-pre-line">
+              <p className="text-xs text-ink-500 mt-1 whitespace-pre-line">
                 {returnRecord.supplierAddress}
               </p>
             )}
@@ -97,13 +97,13 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
 
         {/* Linked GRN Info */}
         <div className="card p-5 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b pb-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500 border-b pb-2">
             <FileText className="h-4 w-4 text-primary" />
             Original Purchase Reference
           </div>
           <div className="space-y-2 text-xs">
             <div className="flex justify-between items-center">
-              <span className="text-muted-foreground">MediFlow GRN #:</span>
+              <span className="text-ink-500">MediFlow GRN #:</span>
               <Link
                 href={`/dashboard/purchases/${returnRecord.purchaseId}`}
                 className="font-semibold text-primary hover:underline inline-flex items-center gap-1 num"
@@ -113,14 +113,14 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
               </Link>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Supplier Invoice #:</span>
-              <span className="font-semibold text-foreground num">
+              <span className="text-ink-500">Supplier Invoice #:</span>
+              <span className="font-semibold text-ink-900 num">
                 {returnRecord.supplierInvoiceNo || "N/A"}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Reason for Return:</span>
-              <span className="font-semibold text-foreground">
+              <span className="text-ink-500">Reason for Return:</span>
+              <span className="font-semibold text-ink-900">
                 {returnRecord.reason}
               </span>
             </div>
@@ -129,26 +129,26 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
 
         {/* Audit Meta */}
         <div className="card p-5 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b pb-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-500 border-b pb-2">
             <Calendar className="h-4 w-4 text-primary" />
             Audit & Posting Info
           </div>
           <div className="space-y-2 text-xs">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Issued At:</span>
-              <span className="font-semibold text-foreground">
+              <span className="text-ink-500">Issued At:</span>
+              <span className="font-semibold text-ink-900">
                 {new Date(returnRecord.createdAt).toLocaleString("en-IN")}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Created By:</span>
-              <span className="font-semibold text-foreground flex items-center gap-1">
-                <User className="h-3 w-3 text-muted-foreground" />
+              <span className="text-ink-500">Created By:</span>
+              <span className="font-semibold text-ink-900 flex items-center gap-1">
+                <User className="h-3 w-3 text-ink-500" />
                 {returnRecord.createdByName || "Pharmacist"}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Accounting Journal:</span>
+              <span className="text-ink-500">Accounting Journal:</span>
               <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                 Posted (Balanced)
               </span>
@@ -159,15 +159,15 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
 
       {/* Items Table */}
       <div className="card overflow-hidden">
-        <div className="p-4 border-b bg-muted/30">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="p-4 border-b bg-ink-50">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-500">
             Returned Items & Batch Deductions ({returnRecord.items.length})
           </h3>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <thead className="bg-ink-50 border-b text-xs font-medium text-ink-500 uppercase tracking-wider">
               <tr>
                 <th className="px-4 py-3">Medicine</th>
                 <th className="px-4 py-3">Batch #</th>
@@ -179,19 +179,19 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
                 <th className="px-4 py-3 text-right">Total Debit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-ink-150">
               {returnRecord.items.map((item) => (
-                <tr key={item.id} className="hover:bg-muted/20">
-                  <td className="px-4 py-3 font-medium text-foreground">
+                <tr key={item.id} className="hover:bg-ink-50">
+                  <td className="px-4 py-3 font-medium text-ink-900">
                     {item.medicineName}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs num">
                     {item.batchNo}
                   </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">
+                  <td className="px-4 py-3 text-xs text-ink-500">
                     {item.expiryDate}
                   </td>
-                  <td className="px-4 py-3 text-right font-bold text-foreground num">
+                  <td className="px-4 py-3 text-right font-bold text-ink-900 num">
                     {item.qty}
                   </td>
                   <td className="px-4 py-3 text-right num text-xs">
@@ -200,7 +200,7 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
                   <td className="px-4 py-3 text-right num text-xs">
                     {formatINR(item.taxableAmount)}
                   </td>
-                  <td className="px-4 py-3 text-right num text-xs text-muted-foreground">
+                  <td className="px-4 py-3 text-right num text-xs text-ink-500">
                     {formatINR(item.taxAmount)}
                   </td>
                   <td className="px-4 py-3 text-right num font-semibold text-emerald-600 dark:text-emerald-400">
@@ -217,17 +217,17 @@ export function ReturnDetailClient({ returnRecord }: ReturnDetailClientProps) {
       <div className="flex justify-end">
         <div className="card p-5 w-full md:w-80 space-y-2 text-xs">
           <div className="flex justify-between py-1">
-            <span className="text-muted-foreground">Taxable Value:</span>
+            <span className="text-ink-500">Taxable Value:</span>
             <span className="font-semibold num">{formatINR(returnRecord.taxableAmount)}</span>
           </div>
           <div className="flex justify-between py-1">
-            <span className="text-muted-foreground">GST Reversal:</span>
+            <span className="text-ink-500">GST Reversal:</span>
             <span className="font-semibold num text-blue-600 dark:text-blue-400">
               {formatINR(returnRecord.taxAmount)}
             </span>
           </div>
-          <div className="flex justify-between py-2 text-base font-bold border-t border-border">
-            <span className="text-foreground">Total Debit Note:</span>
+          <div className="flex justify-between py-2 text-base font-bold border-t border-ink-150">
+            <span className="text-ink-900">Total Debit Note:</span>
             <span className="text-emerald-600 dark:text-emerald-400 num">
               {formatINR(returnRecord.totalAmount)}
             </span>

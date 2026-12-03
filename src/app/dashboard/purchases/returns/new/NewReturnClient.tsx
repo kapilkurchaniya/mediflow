@@ -217,7 +217,7 @@ export function NewReturnClient({
     <form onSubmit={handleSubmit} className="space-y-6">
       <PageHeader
         title="Issue Debit Note (Purchase Return)"
-        description="Return stock to supplier, deduct batch inventory, and issue GST debit note (B2.3)"
+        description="Return stock to supplier, deduct batch inventory, and issue GST debit note"
         actions={
           <div className="flex items-center gap-2">
             <Link
@@ -251,13 +251,13 @@ export function NewReturnClient({
 
       {/* Select Purchase */}
       <div className="card p-5 space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-500">
           Step 1: Select Original Purchase Invoice
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-medium text-muted-foreground block mb-1">
+            <label className="text-xs font-medium text-ink-500 block mb-1">
               Purchase Invoice (GRN) *
             </label>
             <select
@@ -276,7 +276,7 @@ export function NewReturnClient({
           </div>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground block mb-1">
+            <label className="text-xs font-medium text-ink-500 block mb-1">
               Reason for Return *
             </label>
             <select
@@ -307,29 +307,29 @@ export function NewReturnClient({
         </div>
 
         {purchaseHeader && (
-          <div className="bg-muted/40 rounded-lg p-3 border text-xs grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-ink-50 rounded-lg p-3 border text-xs grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <span className="text-muted-foreground block">Supplier:</span>
-              <span className="font-semibold text-foreground flex items-center gap-1 mt-0.5">
-                <Truck className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="text-ink-500 block">Supplier:</span>
+              <span className="font-semibold text-ink-900 flex items-center gap-1 mt-0.5">
+                <Truck className="h-3.5 w-3.5 text-ink-500" />
                 {purchaseHeader.supplierName}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground block">Supplier Inv #:</span>
-              <span className="font-semibold text-foreground mt-0.5 block num">
+              <span className="text-ink-500 block">Supplier Inv #:</span>
+              <span className="font-semibold text-ink-900 mt-0.5 block num">
                 {purchaseHeader.supplierInvoiceNo || "N/A"}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground block">GRN Date:</span>
-              <span className="font-semibold text-foreground mt-0.5 block">
+              <span className="text-ink-500 block">GRN Date:</span>
+              <span className="font-semibold text-ink-900 mt-0.5 block">
                 {purchaseHeader.invoiceDate}
               </span>
             </div>
             <div>
-              <span className="text-muted-foreground block">Tax Regime:</span>
-              <span className="font-semibold text-foreground mt-0.5 block">
+              <span className="text-ink-500 block">Tax Regime:</span>
+              <span className="font-semibold text-ink-900 mt-0.5 block">
                 {purchaseHeader.isInterState ? "Inter-State (IGST)" : "Intra-State (CGST + SGST)"}
               </span>
             </div>
@@ -339,12 +339,12 @@ export function NewReturnClient({
 
       {/* Return Items Selection */}
       <div className="card overflow-hidden">
-        <div className="p-4 border-b bg-muted/30 flex items-center justify-between">
+        <div className="p-4 border-b bg-ink-50 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-500">
               Step 2: Enter Return Quantities
             </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="text-xs text-ink-500 mt-0.5">
               Only batches with remaining stock on hand can be returned.
             </p>
           </div>
@@ -357,7 +357,7 @@ export function NewReturnClient({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <thead className="bg-ink-50 border-b text-xs font-medium text-ink-500 uppercase tracking-wider">
               <tr>
                 <th className="px-4 py-3">Medicine & Batch</th>
                 <th className="px-4 py-3">Expiry</th>
@@ -371,16 +371,16 @@ export function NewReturnClient({
                 <th className="px-4 py-3 text-right">Line Debit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-ink-150">
               {loadingPurchase ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-muted-foreground text-xs">
+                  <td colSpan={10} className="px-4 py-8 text-center text-ink-500 text-xs">
                     Loading purchase items...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-muted-foreground text-xs">
+                  <td colSpan={10} className="px-4 py-8 text-center text-ink-500 text-xs">
                     Select a purchase invoice above to display eligible items.
                   </td>
                 </tr>
@@ -398,12 +398,12 @@ export function NewReturnClient({
                       className={item.returnQty > 0 ? "bg-primary/5" : undefined}
                     >
                       <td className="px-4 py-3">
-                        <div className="font-medium text-foreground">{item.medicineName}</div>
-                        <span className="text-xs text-muted-foreground num font-mono">
+                        <div className="font-medium text-ink-900">{item.medicineName}</div>
+                        <span className="text-xs text-ink-500 num font-mono">
                           Batch: {item.batchNo}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                      <td className="px-4 py-3 text-xs text-ink-500 whitespace-nowrap">
                         {item.expiryDate}
                       </td>
                       <td className="px-4 py-3 text-right num text-xs">
@@ -412,10 +412,10 @@ export function NewReturnClient({
                       <td className="px-4 py-3 text-center num text-xs">
                         {(item.gstRateBp / 100).toFixed(0)}%
                       </td>
-                      <td className="px-4 py-3 text-right num text-xs text-muted-foreground">
+                      <td className="px-4 py-3 text-right num text-xs text-ink-500">
                         {item.receivedQty}
                       </td>
-                      <td className="px-4 py-3 text-right num text-xs text-muted-foreground">
+                      <td className="px-4 py-3 text-right num text-xs text-ink-500">
                         {item.alreadyReturnedQty}
                       </td>
                       <td className="px-4 py-3 text-right num text-xs font-semibold">
@@ -452,7 +452,7 @@ export function NewReturnClient({
       {/* Step 3: Remarks and Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-2 card p-5 space-y-3">
-          <label className="text-xs font-medium text-muted-foreground block">
+          <label className="text-xs font-medium text-ink-500 block">
             Additional Debit Note Remarks / Transporter Details
           </label>
           <textarea
@@ -462,7 +462,7 @@ export function NewReturnClient({
             placeholder="e.g. Courier tracking #, seal damage inspection note, or vendor approval reference..."
             className="input w-full text-sm resize-none"
           />
-          <div className="flex items-center gap-2 text-xs text-muted-foreground mt-2">
+          <div className="flex items-center gap-2 text-xs text-ink-500 mt-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
             <span>
               Submitting automatically reduces physical batch stock and credits the supplier ledger.
@@ -470,33 +470,33 @@ export function NewReturnClient({
           </div>
         </div>
 
-        <div className="card p-5 space-y-3 bg-muted/20">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="card p-5 space-y-3 bg-ink-50">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
             Debit Note Summary
           </h4>
-          <div className="space-y-2 text-xs divide-y divide-border pt-1">
+          <div className="space-y-2 text-xs divide-y divide-ink-150 pt-1">
             <div className="flex justify-between py-1">
-              <span className="text-muted-foreground">Returning Items:</span>
+              <span className="text-ink-500">Returning Items:</span>
               <span className="font-semibold num">{activeReturnLines.length}</span>
             </div>
             <div className="flex justify-between py-1">
-              <span className="text-muted-foreground">Total Units:</span>
+              <span className="text-ink-500">Total Units:</span>
               <span className="font-semibold num">
                 {activeReturnLines.reduce((acc, l) => acc + l.returnQty, 0)}
               </span>
             </div>
             <div className="flex justify-between py-1">
-              <span className="text-muted-foreground">Taxable Value:</span>
+              <span className="text-ink-500">Taxable Value:</span>
               <span className="font-semibold num">{formatINR(totalTaxable)}</span>
             </div>
             <div className="flex justify-between py-1">
-              <span className="text-muted-foreground">GST Reversal:</span>
+              <span className="text-ink-500">GST Reversal:</span>
               <span className="font-semibold num text-blue-600 dark:text-blue-400">
                 {formatINR(totalTax)}
               </span>
             </div>
             <div className="flex justify-between py-2 text-sm font-bold border-t">
-              <span className="text-foreground">Total Debit Note:</span>
+              <span className="text-ink-900">Total Debit Note:</span>
               <span className="text-emerald-600 dark:text-emerald-400 num">
                 {formatINR(grandTotal)}
               </span>

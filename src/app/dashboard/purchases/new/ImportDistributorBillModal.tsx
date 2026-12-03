@@ -370,21 +370,21 @@ export function ImportDistributorBillModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+      <div className="bg-card text-card-foreground border border-ink-150 rounded-xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-border flex items-center justify-between gap-4 bg-muted/40">
+        <div className="p-4 sm:p-5 border-b border-ink-150 flex items-center justify-between gap-4 bg-ink-50">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 flex items-center justify-center text-brand-600 dark:text-brand-400 shrink-0">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-foreground text-base sm:text-lg flex items-center gap-2">
+              <h3 className="font-semibold text-ink-900 text-base sm:text-lg flex items-center gap-2">
                 Import Distributor Bill
                 <span className="text-xs px-2 py-0.5 rounded-full bg-brand-100 text-brand-800 dark:bg-brand-900/60 dark:text-brand-300 font-mono">
                   Pharmarack · Retailio · Marg · OCR
                 </span>
               </h3>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-ink-500">
                 Drop a CSV, PDF, or photo. Auto-fills supplier, invoice details, batches, and landed rates for verification.
               </p>
             </div>
@@ -397,7 +397,7 @@ export function ImportDistributorBillModal({
             />
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="p-1.5 rounded-lg text-ink-500 hover:text-ink-900 hover:bg-ink-50 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -429,7 +429,7 @@ export function ImportDistributorBillModal({
                 e.preventDefault();
                 if (e.dataTransfer.files?.[0]) handleFileSelect(e.dataTransfer.files[0]);
               }}
-              className="border-2 border-dashed border-border hover:border-brand-500 hover:bg-brand-50/20 dark:hover:bg-brand-950/10 rounded-xl p-8 sm:p-12 text-center cursor-pointer transition-colors group"
+              className="border-2 border-dashed border-ink-150 hover:border-brand-500 hover:bg-brand-50/20 dark:hover:bg-brand-950/10 rounded-xl p-8 sm:p-12 text-center cursor-pointer transition-colors group"
             >
               <input
                 ref={fileInputRef}
@@ -444,10 +444,10 @@ export function ImportDistributorBillModal({
               <div className="w-14 h-14 mx-auto rounded-full bg-brand-50 dark:bg-brand-950/50 border border-brand-200 dark:border-brand-800 flex items-center justify-center text-brand-600 dark:text-brand-400 mb-4 group-hover:scale-105 transition-transform">
                 <Upload className="w-7 h-7" />
               </div>
-              <p className="font-medium text-foreground text-sm sm:text-base">
+              <p className="font-medium text-ink-900 text-sm sm:text-base">
                 Click or drag &amp; drop distributor invoice (CSV, PDF, or Bill Photo)
               </p>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-xs text-ink-500 mt-1">
                 Supports Pharmarack/Retailio/Marg CSVs AND AI Vision OCR for scanned PDFs &amp; bill photos with supplier verification
               </p>
             </div>
@@ -457,10 +457,10 @@ export function ImportDistributorBillModal({
           {isParsing && (
             <div className="py-16 text-center space-y-3">
               <RefreshCw className="w-8 h-8 mx-auto text-brand-600 animate-spin" />
-              <p className="text-sm font-medium text-foreground">
+              <p className="text-sm font-medium text-ink-900">
                 Analyzing {file?.name || "invoice"} &amp; extracting supplier, header &amp; line items...
               </p>
-              <p className="text-xs text-muted-foreground">Checking supplier directory, barcodes, batch numbers, and landed costs</p>
+              <p className="text-xs text-ink-500">Checking supplier directory, barcodes, batch numbers, and landed costs</p>
             </div>
           )}
 
@@ -613,19 +613,19 @@ export function ImportDistributorBillModal({
 
               {/* Summary Bar */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="card p-3 bg-muted/30 border border-border">
-                  <div className="text-xs text-muted-foreground">Format Detected</div>
+                <div className="card p-3 bg-ink-50 border border-ink-150">
+                  <div className="text-xs text-ink-500">Format Detected</div>
                   <div className="font-semibold text-sm capitalize flex items-center gap-1.5 mt-0.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
                     {parseResult.detectedSource}
-                    <span className="text-xs font-normal text-muted-foreground font-mono">
+                    <span className="text-xs font-normal text-ink-500 font-mono">
                       ({Math.round(parseResult.confidence * 100)}%)
                     </span>
                   </div>
                 </div>
 
-                <div className="card p-3 bg-muted/30 border border-border">
-                  <div className="text-xs text-muted-foreground">Total Lines</div>
+                <div className="card p-3 bg-ink-50 border border-ink-150">
+                  <div className="text-xs text-ink-500">Total Lines</div>
                   <div className="font-semibold text-sm mt-0.5">
                     {parseResult.totalLines} lines
                     <span className="text-xs font-normal text-emerald-600 dark:text-emerald-400 ml-1">
@@ -634,8 +634,8 @@ export function ImportDistributorBillModal({
                   </div>
                 </div>
 
-                <div className="card p-3 bg-muted/30 border border-border">
-                  <div className="text-xs text-muted-foreground">Medicine Matches</div>
+                <div className="card p-3 bg-ink-50 border border-ink-150">
+                  <div className="text-xs text-ink-500">Medicine Matches</div>
                   <div className="font-semibold text-sm mt-0.5 flex items-center gap-1.5">
                     {parseResult.unmatchedMedicinesCount === 0 ? (
                       <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
@@ -649,8 +649,8 @@ export function ImportDistributorBillModal({
                   </div>
                 </div>
 
-                <div className="card p-3 bg-muted/30 border border-border">
-                  <div className="text-xs text-muted-foreground">Estimated Taxable</div>
+                <div className="card p-3 bg-ink-50 border border-ink-150">
+                  <div className="text-xs text-ink-500">Estimated Taxable</div>
                   <div className="font-semibold text-sm mt-0.5 font-mono text-brand-600 dark:text-brand-400">
                     {formatINR(parseResult.totalInvoiceAmountPaise)}
                   </div>
@@ -683,10 +683,10 @@ export function ImportDistributorBillModal({
               )}
 
               {/* Items Table */}
-              <div className="border border-border rounded-lg overflow-hidden bg-card">
+              <div className="border border-ink-150 rounded-lg overflow-hidden bg-card">
                 <div className="max-h-[380px] overflow-y-auto">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-muted/70 text-muted-foreground font-semibold uppercase tracking-wider sticky top-0 z-10 border-b border-border">
+                    <thead className="bg-ink-50 text-ink-500 font-semibold uppercase tracking-wider sticky top-0 z-10 border-b border-ink-150">
                       <tr>
                         <th className="py-2.5 px-3 w-10">#</th>
                         <th className="py-2.5 px-3">Product Name</th>
@@ -700,20 +700,20 @@ export function ImportDistributorBillModal({
                         <th className="py-2.5 px-3 text-right">GST</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border font-sans">
+                    <tbody className="divide-y divide-ink-150 font-sans">
                       {parseResult.items.map((item, idx) => (
                         <tr
                           key={idx}
                           className={
                             !item.matchedMedicineId
                               ? "bg-amber-50/40 dark:bg-amber-950/20"
-                              : "hover:bg-muted/30"
+                              : "hover:bg-ink-50"
                           }
                         >
-                          <td className="py-2 px-3 text-muted-foreground font-mono">{item.rowNo}</td>
+                          <td className="py-2 px-3 text-ink-500 font-mono">{item.rowNo}</td>
                           <td className="py-2 px-3">
-                            <div className="font-medium text-foreground">{item.name}</div>
-                            <div className="text-[11px] text-muted-foreground font-mono">
+                            <div className="font-medium text-ink-900">{item.name}</div>
+                            <div className="text-[11px] text-ink-500 font-mono">
                               Pack: {item.pack} {item.barcode ? `· EAN: ${item.barcode}` : ""}
                             </div>
                           </td>
@@ -744,7 +744,7 @@ export function ImportDistributorBillModal({
                           </td>
                           <td className="py-2 px-3 font-mono">
                             <div>{item.batchNo}</div>
-                            <div className="text-[11px] text-muted-foreground">{item.expiryDate}</div>
+                            <div className="text-[11px] text-ink-500">{item.expiryDate}</div>
                           </td>
                           <td className="py-2 px-3 text-center">
                             <input
@@ -759,14 +759,14 @@ export function ImportDistributorBillModal({
                             />
                           </td>
                           <td className="py-2 px-3 text-right font-mono">
-                            <span className="font-semibold text-foreground">{item.billedQty}</span>
+                            <span className="font-semibold text-ink-900">{item.billedQty}</span>
                             {item.freeQty > 0 && (
                               <span className="text-emerald-600 dark:text-emerald-400 ml-1">
                                 +{item.freeQty} Free
                               </span>
                             )}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono text-muted-foreground">
+                          <td className="py-2 px-3 text-right font-mono text-ink-500">
                             {formatINR(item.ptrPaise)}
                           </td>
                           <td className="py-2 px-3 text-right font-mono">
@@ -775,7 +775,7 @@ export function ImportDistributorBillModal({
                           <td className="py-2 px-3 text-right font-mono font-semibold text-brand-600 dark:text-brand-400">
                             {formatINR(item.effectiveUnitCostPaise)}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono text-muted-foreground">
+                          <td className="py-2 px-3 text-right font-mono text-ink-500">
                             {item.gstRateBp / 100}%
                           </td>
                         </tr>
@@ -789,7 +789,7 @@ export function ImportDistributorBillModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-border flex flex-wrap items-center justify-between gap-3 bg-muted/40">
+        <div className="p-4 sm:p-5 border-t border-ink-150 flex flex-wrap items-center justify-between gap-3 bg-ink-50">
           <div className="flex items-center gap-2">
             {parseResult && (
               <button

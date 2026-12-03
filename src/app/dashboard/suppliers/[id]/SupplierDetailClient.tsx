@@ -77,38 +77,38 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {/* Supplier Profile Mini-Card */}
         <div className="card p-4 space-y-2 md:col-span-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block border-b pb-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-ink-500 block border-b pb-1.5">
             Vendor Profile
           </span>
           <div className="text-xs space-y-1.5 pt-1">
             {supplier.gstin && (
               <p>
-                <span className="text-muted-foreground">GSTIN:</span>{" "}
-                <span className="font-mono font-semibold text-foreground">{supplier.gstin}</span>
+                <span className="text-ink-500">GSTIN:</span>{" "}
+                <span className="font-mono font-semibold text-ink-900">{supplier.gstin}</span>
               </p>
             )}
             {supplier.drugLicenseNo && (
               <p>
-                <span className="text-muted-foreground">D.L.:</span>{" "}
-                <span className="font-mono text-foreground">{supplier.drugLicenseNo}</span>
+                <span className="text-ink-500">D.L.:</span>{" "}
+                <span className="font-mono text-ink-900">{supplier.drugLicenseNo}</span>
               </p>
             )}
             {supplier.phone && (
-              <p className="flex items-center gap-1 text-muted-foreground">
+              <p className="flex items-center gap-1 text-ink-500">
                 <Phone className="h-3 w-3 shrink-0" />
-                <span className="text-foreground num">{supplier.phone}</span>
+                <span className="text-ink-900 num">{supplier.phone}</span>
               </p>
             )}
             {supplier.email && (
-              <p className="flex items-center gap-1 text-muted-foreground">
+              <p className="flex items-center gap-1 text-ink-500">
                 <Mail className="h-3 w-3 shrink-0" />
-                <span className="text-foreground truncate">{supplier.email}</span>
+                <span className="text-ink-900 truncate">{supplier.email}</span>
               </p>
             )}
             {supplier.address && (
-              <p className="flex items-start gap-1 text-muted-foreground pt-1 border-t text-[11.5px]">
+              <p className="flex items-start gap-1 text-ink-500 pt-1 border-t text-[11.5px]">
                 <MapPin className="h-3 w-3 shrink-0 mt-0.5" />
-                <span className="text-foreground line-clamp-2">{supplier.address}</span>
+                <span className="text-ink-900 line-clamp-2">{supplier.address}</span>
               </p>
             )}
           </div>
@@ -116,7 +116,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
 
         {/* Current Net Payable */}
         <div className="card p-4 flex flex-col justify-between">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Outstanding Payable
           </span>
           <div>
@@ -126,12 +126,12 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                   ? "text-rose-600 dark:text-rose-400"
                   : closingBalance < 0
                   ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-foreground"
+                  : "text-ink-900"
               }`}
             >
               {formatINR(Math.abs(closingBalance))}
             </p>
-            <span className="text-xs text-muted-foreground mt-1 block">
+            <span className="text-xs text-ink-500 mt-1 block">
               {closingBalance > 0
                 ? "Net amount owed to vendor"
                 : closingBalance < 0
@@ -149,45 +149,45 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
 
         {/* Total Purchases */}
         <div className="card p-4 flex flex-col justify-between">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Total Purchases (GRN)
           </span>
           <div>
-            <p className="text-2xl font-bold num mt-2 text-foreground">
+            <p className="text-2xl font-bold num mt-2 text-ink-900">
               {formatINR(totalPurchases)}
             </p>
-            <span className="text-xs text-muted-foreground mt-1 block">
+            <span className="text-xs text-ink-500 mt-1 block">
               {purchases.length} invoices posted
             </span>
           </div>
-          <span className="text-[11px] text-muted-foreground">Credited to ledger</span>
+          <span className="text-[11px] text-ink-500">Credited to ledger</span>
         </div>
 
         {/* Payments & Debit Notes */}
         <div className="card p-4 flex flex-col justify-between">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-500 uppercase tracking-wider">
             Settled (Paid + Returns)
           </span>
           <div>
             <p className="text-2xl font-bold num mt-2 text-emerald-600 dark:text-emerald-400">
               {formatINR(totalPayments + totalReturns)}
             </p>
-            <span className="text-xs text-muted-foreground mt-1 block">
+            <span className="text-xs text-ink-500 mt-1 block">
               Paid: {formatINR(totalPayments)} • Ret: {formatINR(totalReturns)}
             </span>
           </div>
-          <span className="text-[11px] text-muted-foreground">Debited from ledger</span>
+          <span className="text-[11px] text-ink-500">Debited from ledger</span>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-border flex items-center gap-4 text-sm font-medium">
+      <div className="border-b border-ink-150 flex items-center gap-4 text-sm font-medium">
         <button
           onClick={() => setActiveTab("ledger")}
           className={`pb-2.5 px-1 border-b-2 transition-colors ${
             activeTab === "ledger"
               ? "border-primary text-primary font-semibold"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              : "border-transparent text-ink-500 hover:text-ink-900"
           }`}
         >
           Running Ledger ({entries.length})
@@ -197,7 +197,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
           className={`pb-2.5 px-1 border-b-2 transition-colors ${
             activeTab === "purchases"
               ? "border-primary text-primary font-semibold"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              : "border-transparent text-ink-500 hover:text-ink-900"
           }`}
         >
           Purchases ({purchases.length})
@@ -207,7 +207,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
           className={`pb-2.5 px-1 border-b-2 transition-colors ${
             activeTab === "returns"
               ? "border-primary text-primary font-semibold"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              : "border-transparent text-ink-500 hover:text-ink-900"
           }`}
         >
           Debit Notes ({returns.length})
@@ -217,7 +217,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
           className={`pb-2.5 px-1 border-b-2 transition-colors ${
             activeTab === "payments"
               ? "border-primary text-primary font-semibold"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              : "border-transparent text-ink-500 hover:text-ink-900"
           }`}
         >
           Payments Made ({payments.length})
@@ -227,23 +227,23 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
       {/* Tab 1: Running Ledger Statement */}
       {activeTab === "ledger" && (
         <div className="card overflow-hidden">
-          <div className="p-4 border-b bg-muted/30 flex items-center justify-between">
+          <div className="p-4 border-b bg-ink-50 flex items-center justify-between">
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Account Statement & Chronological Journal Ledger (B2.4)
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                Account Statement &amp; Chronological Journal Ledger
               </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-xs text-ink-500 mt-0.5">
                 Credits increase payable balance; debits decrease payable balance.
               </p>
             </div>
-            <span className="text-xs num font-semibold text-foreground">
+            <span className="text-xs num font-semibold text-ink-900">
               Opening: {formatINR(openingBalance)} • Closing: {formatINR(closingBalance)}
             </span>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+              <thead className="bg-ink-50 border-b text-xs font-medium text-ink-500 uppercase tracking-wider">
                 <tr>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Type</th>
@@ -255,10 +255,10 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                   <th className="px-4 py-3 text-right">Running Balance (₹)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-ink-150">
                 {entries.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                    <td colSpan={8} className="px-4 py-12 text-center text-ink-500">
                       No financial transactions recorded for this supplier.
                     </td>
                   </tr>
@@ -268,8 +268,8 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                     const isCredit = entry.credit > 0;
 
                     return (
-                      <tr key={entry.id} className="hover:bg-muted/20">
-                        <td className="px-4 py-3 text-xs whitespace-nowrap num text-muted-foreground">
+                      <tr key={entry.id} className="hover:bg-ink-50">
+                        <td className="px-4 py-3 text-xs whitespace-nowrap num text-ink-500">
                           {entry.date}
                         </td>
                         <td className="px-4 py-3 text-xs">
@@ -294,7 +294,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                             </span>
                           )}
                           {entry.type === "opening" && (
-                            <span className="badge bg-muted text-muted-foreground font-medium text-[11px]">
+                            <span className="badge bg-ink-50 text-ink-500 font-medium text-[11px]">
                               Opening
                             </span>
                           )}
@@ -322,13 +322,13 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                               {entry.voucherNo}
                             </Link>
                           ) : (
-                            <span className="text-foreground">{entry.voucherNo}</span>
+                            <span className="text-ink-900">{entry.voucherNo}</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs font-mono text-muted-foreground num">
+                        <td className="px-4 py-3 text-xs font-mono text-ink-500 num">
                           {entry.referenceNo || "—"}
                         </td>
-                        <td className="px-4 py-3 text-xs text-foreground max-w-xs truncate">
+                        <td className="px-4 py-3 text-xs text-ink-900 max-w-xs truncate">
                           {entry.description}
                         </td>
                         <td className="px-4 py-3 text-right num text-xs font-semibold text-emerald-600 dark:text-emerald-400">
@@ -337,7 +337,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                         <td className="px-4 py-3 text-right num text-xs font-semibold text-rose-600 dark:text-rose-400">
                           {isCredit ? formatINR(entry.credit) : "—"}
                         </td>
-                        <td className="px-4 py-3 text-right num text-xs font-bold text-foreground">
+                        <td className="px-4 py-3 text-right num text-xs font-bold text-ink-900">
                           {formatINR(entry.balance)}
                         </td>
                       </tr>
@@ -354,7 +354,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
       {activeTab === "purchases" && (
         <div className="card overflow-hidden">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <thead className="bg-ink-50 border-b text-xs font-medium text-ink-500 uppercase tracking-wider">
               <tr>
                 <th className="px-4 py-3">GRN #</th>
                 <th className="px-4 py-3">Date</th>
@@ -363,24 +363,24 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-ink-150">
               {purchases.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground text-xs">
+                  <td colSpan={5} className="px-4 py-8 text-center text-ink-500 text-xs">
                     No purchase invoices from this supplier.
                   </td>
                 </tr>
               ) : (
                 purchases.map((p) => (
-                  <tr key={p.id} className="hover:bg-muted/20">
+                  <tr key={p.id} className="hover:bg-ink-50">
                     <td className="px-4 py-3 font-semibold num text-primary">
                       <Link href={`/dashboard/purchases/${p.id}`} className="hover:underline">
                         {p.voucherNo}
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{p.date}</td>
+                    <td className="px-4 py-3 text-xs text-ink-500">{p.date}</td>
                     <td className="px-4 py-3 font-mono text-xs">{p.referenceNo || "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold num text-foreground">
+                    <td className="px-4 py-3 text-right font-semibold num text-ink-900">
                       {formatINR(p.credit)}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -403,7 +403,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
       {activeTab === "returns" && (
         <div className="card overflow-hidden">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <thead className="bg-ink-50 border-b text-xs font-medium text-ink-500 uppercase tracking-wider">
               <tr>
                 <th className="px-4 py-3">Debit Note #</th>
                 <th className="px-4 py-3">Date</th>
@@ -412,10 +412,10 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-ink-150">
               {returns.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground text-xs">
+                  <td colSpan={5} className="px-4 py-8 text-center text-ink-500 text-xs">
                     No debit notes issued to this supplier.
                   </td>
                 </tr>
@@ -426,14 +426,14 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                         ? "/dashboard/inventory/quarantine"
                         : `/dashboard/purchases/returns/${r.id}`;
                     return (
-                      <tr key={r.id} className="hover:bg-muted/20">
+                      <tr key={r.id} className="hover:bg-ink-50">
                         <td className="px-4 py-3 font-semibold num text-primary">
                           <Link href={href} className="hover:underline">
                             {r.voucherNo}
                           </Link>
                         </td>
-                        <td className="px-4 py-3 text-xs text-muted-foreground">{r.date}</td>
-                        <td className="px-4 py-3 text-xs text-foreground">{r.description}</td>
+                        <td className="px-4 py-3 text-xs text-ink-500">{r.date}</td>
+                        <td className="px-4 py-3 text-xs text-ink-900">{r.description}</td>
                         <td className="px-4 py-3 text-right font-semibold num text-emerald-600 dark:text-emerald-400">
                           {formatINR(r.debit)}
                         </td>
@@ -458,7 +458,7 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
       {activeTab === "payments" && (
         <div className="card overflow-hidden">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 border-b text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            <thead className="bg-ink-50 border-b text-xs font-medium text-ink-500 uppercase tracking-wider">
               <tr>
                 <th className="px-4 py-3">Payment #</th>
                 <th className="px-4 py-3">Date</th>
@@ -466,19 +466,19 @@ export function SupplierDetailClient({ summary, canManage = false }: SupplierDet
                 <th className="px-4 py-3 text-right">Amount Paid</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-ink-150">
               {payments.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground text-xs">
+                  <td colSpan={4} className="px-4 py-8 text-center text-ink-500 text-xs">
                     No payment vouchers recorded for this supplier.
                   </td>
                 </tr>
               ) : (
                 payments.map((pay) => (
-                  <tr key={pay.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 font-semibold num text-foreground">{pay.voucherNo}</td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{pay.date}</td>
-                    <td className="px-4 py-3 text-xs text-foreground">{pay.description}</td>
+                  <tr key={pay.id} className="hover:bg-ink-50">
+                    <td className="px-4 py-3 font-semibold num text-ink-900">{pay.voucherNo}</td>
+                    <td className="px-4 py-3 text-xs text-ink-500">{pay.date}</td>
+                    <td className="px-4 py-3 text-xs text-ink-900">{pay.description}</td>
                     <td className="px-4 py-3 text-right font-semibold num text-emerald-600 dark:text-emerald-400">
                       {formatINR(pay.debit)}
                     </td>

@@ -52,12 +52,17 @@ export default function NewMedicinePage() {
   const [unitsPerPack, setUnitsPerPack] = useState("10");
   const [looseUnit, setLooseUnit] = useState("tablet");
   const [selectedRackId, setSelectedRackId] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     // Load categories, manufacturers, and racks on mount
-    getCategories().then(setCategories).catch(() => {});
-    getManufacturers().then(setManufacturers).catch(() => {});
-    getRacks().then((data) => setRacks(data || [])).catch(() => {});
+    Promise.all([
+      getCategories().then(setCategories),
+      getManufacturers().then(setManufacturers),
+      getRacks().then((data) => setRacks(data || [])),
+    ]).catch((err: unknown) => {
+      setLoadError(err instanceof Error ? err.message : "Failed to load categories, manufacturers, or racks.");
+    });
   }, []);
 
   const [state, formAction, isPending] = useActionState(async (prevState: { error?: string; success?: boolean } | null, formData: FormData) => {
@@ -92,10 +97,10 @@ export default function NewMedicinePage() {
 
       <form action={formAction} className="card">
         <div className="card-body !p-6 lg:!p-8">
-          {state?.error && (
+          {(state?.error || loadError) && (
             <div className="alert-error mb-6">
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-              {state.error}
+              {state?.error || loadError}
             </div>
           )}
 
