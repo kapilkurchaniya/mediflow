@@ -95,7 +95,7 @@ export function SupplierPaymentClient({
     <form onSubmit={handleSubmit} className="space-y-6">
       <PageHeader
         title={`Record Payment to ${supplier.name}`}
-        description="Issue payment voucher, settle vendor invoices, and post double-entry journal (B2.4)"
+        description="Issue payment voucher, settle vendor invoices, and post double-entry journal"
         actions={
           <div className="flex items-center gap-2">
             <Link
@@ -128,9 +128,9 @@ export function SupplierPaymentClient({
       )}
 
       {/* Top Banner: Outstanding Payable */}
-      <div className="card p-5 bg-muted/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="card p-5 bg-ink-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
+          <span className="text-xs font-semibold uppercase tracking-wider text-ink-500 block">
             Vendor Net Balance
           </span>
           <div className="flex items-baseline gap-2 mt-1">
@@ -140,12 +140,12 @@ export function SupplierPaymentClient({
                   ? "text-rose-600 dark:text-rose-400"
                   : supplier.closingBalance < 0
                   ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-foreground"
+                  : "text-ink-900"
               }`}
             >
               {formatINR(Math.abs(supplier.closingBalance))}
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-ink-500">
               {supplier.closingBalance > 0
                 ? "Total amount currently payable"
                 : supplier.closingBalance < 0
@@ -169,12 +169,12 @@ export function SupplierPaymentClient({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Payment Details Form */}
         <div className="card p-5 space-y-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground border-b pb-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-500 border-b pb-2">
             Payment Voucher Details
           </h3>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground block mb-1">
+            <label className="text-xs font-medium text-ink-500 block mb-1">
               Payment Amount (₹) *
             </label>
             <input
@@ -191,7 +191,7 @@ export function SupplierPaymentClient({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">
+              <label className="text-xs font-medium text-ink-500 block mb-1">
                 Payment Method *
               </label>
               <select
@@ -211,7 +211,7 @@ export function SupplierPaymentClient({
             </div>
 
             <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1">
+              <label className="text-xs font-medium text-ink-500 block mb-1">
                 Payment Date *
               </label>
               <input
@@ -225,7 +225,7 @@ export function SupplierPaymentClient({
           </div>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground block mb-1">
+            <label className="text-xs font-medium text-ink-500 block mb-1">
               Reference / UTR / Cheque #
             </label>
             <input
@@ -238,7 +238,7 @@ export function SupplierPaymentClient({
           </div>
 
           <div>
-            <label className="text-xs font-medium text-muted-foreground block mb-1">
+            <label className="text-xs font-medium text-ink-500 block mb-1">
               Notes / Narration
             </label>
             <textarea
@@ -254,19 +254,19 @@ export function SupplierPaymentClient({
         {/* Open Invoices for Allocation */}
         <div className="card p-5 space-y-4">
           <div className="flex items-center justify-between border-b pb-2">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-500">
               Recent Purchase Invoices ({openInvoices.length})
             </h3>
-            <span className="text-xs text-muted-foreground">Optional bill link</span>
+            <span className="text-xs text-ink-500">Optional bill link</span>
           </div>
 
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-ink-500">
             Select a specific purchase invoice to automatically set the payment amount or link the remittance.
           </p>
 
           <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
             {openInvoices.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-8">
+              <p className="text-xs text-ink-500 text-center py-8">
                 No recent purchase invoices found for this vendor.
               </p>
             ) : (
@@ -277,18 +277,18 @@ export function SupplierPaymentClient({
                   className={`p-3 rounded-lg border cursor-pointer transition-colors text-xs ${
                     selectedInvoiceId === inv.id
                       ? "border-primary bg-primary/5"
-                      : "border-border hover:bg-muted/30"
+                      : "border-ink-150 hover:bg-ink-50"
                   }`}
                 >
                   <div className="flex justify-between items-start">
                     <div>
-                      <span className="font-semibold text-foreground num">{inv.purchaseNo}</span>
-                      <span className="text-muted-foreground block text-[11px]">
+                      <span className="font-semibold text-ink-900 num">{inv.purchaseNo}</span>
+                      <span className="text-ink-500 block text-[11px]">
                         Supplier Inv: {inv.supplierInvoiceNo || "N/A"} [{inv.invoiceDate}]
                       </span>
                     </div>
                     <div className="text-right">
-                      <span className="font-bold text-foreground num block">
+                      <span className="font-bold text-ink-900 num block">
                         {formatINR(inv.netBillAmount)}
                       </span>
                       {inv.returnedAmount && inv.returnedAmount > 0 ? (

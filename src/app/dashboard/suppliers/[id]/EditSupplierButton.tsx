@@ -119,8 +119,8 @@ export function EditSupplierButton({ supplier }: { supplier: EditableSupplier })
             <div className="card w-full max-w-xl p-6 shadow-xl space-y-4 my-auto">
               <div className="flex items-center justify-between border-b pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-foreground">Edit Supplier</h2>
-                  <p className="text-xs text-muted-foreground">
+                  <h2 className="text-base font-bold text-ink-900">Edit Supplier</h2>
+                  <p className="text-xs text-ink-500">
                     Update distributor GSTIN, drug license, contact, and credit terms.
                   </p>
                 </div>
@@ -252,12 +252,12 @@ export function EditSupplierButton({ supplier }: { supplier: EditableSupplier })
                   />
                 </div>
 
-                <label className="flex items-center gap-2 text-xs text-foreground select-none cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-ink-900 select-none cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isActive}
                     onChange={(e) => setIsActive(e.target.checked)}
-                    className="rounded border-border"
+                    className="rounded border-ink-150"
                   />
                   <span>Active Supplier Account</span>
                 </label>
