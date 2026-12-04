@@ -1,5 +1,5 @@
 import { db, schema } from "@/server/db";
-import { eq, and, desc, sql, lte } from "drizzle-orm";
+import { eq, and, desc, sql, lte, gt, or } from "drizzle-orm";
 import { getAuthCtx, can } from "@/server/rbac";
 import { format, addDays } from "date-fns";
 import { escapeCsvCell } from "@/lib/csv";
@@ -58,13 +58,26 @@ export async function GET(request: Request) {
       async start(controller) {
         try {
           controller.enqueue(encoder.encode(`${headerLine}\n`));
-          let offset = 0;
+          let exportedCount = 0;
+          let cursorExpiryDate: string | null = null;
+          let cursorId: string | null = null;
 
-          while (offset < MAX_EXPORT_ROWS) {
-            const batchLimit = Math.min(CHUNK_SIZE, MAX_EXPORT_ROWS - offset);
+          while (exportedCount < MAX_EXPORT_ROWS) {
+            const batchLimit = Math.min(CHUNK_SIZE, MAX_EXPORT_ROWS - exportedCount);
+            const chunkConditions = [...conditions];
+            if (cursorExpiryDate && cursorId) {
+              chunkConditions.push(
+                or(
+                  gt(schema.batches.expiryDate, cursorExpiryDate),
+                  and(eq(schema.batches.expiryDate, cursorExpiryDate), gt(schema.batches.id, cursorId)),
+                )!,
+              );
+            }
+
             const batches = await db
               .select({
                 batch: {
+                  id: schema.batches.id,
                   batchNo: schema.batches.batchNo,
                   expiryDate: schema.batches.expiryDate,
                   qtyOnHand: schema.batches.qtyOnHand,
@@ -80,10 +93,9 @@ export async function GET(request: Request) {
               })
               .from(schema.batches)
               .innerJoin(schema.medicines, eq(schema.batches.medicineId, schema.medicines.id))
-              .where(and(...conditions))
-              .orderBy(schema.batches.expiryDate)
-              .limit(batchLimit)
-              .offset(offset);
+              .where(and(...chunkConditions))
+              .orderBy(schema.batches.expiryDate, schema.batches.id)
+              .limit(batchLimit);
 
             if (batches.length === 0) break;
 
@@ -109,7 +121,10 @@ export async function GET(request: Request) {
 
             controller.enqueue(encoder.encode(`${chunkLines.join("\n")}\n`));
             if (batches.length < batchLimit) break;
-            offset += batches.length;
+            const lastBatch = batches[batches.length - 1].batch;
+            cursorExpiryDate = lastBatch.expiryDate;
+            cursorId = lastBatch.id;
+            exportedCount += batches.length;
           }
 
           controller.close();
