@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Printer } from "lucide-react";
 import { Avatar, TableWrapper } from "@/app/components/ui";
 import { formatINR, formatISTDate, formatISTTime, formatNumber } from "@/lib/format";
+import { useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 
 export interface SalesTableRow {
   sale: {
@@ -28,6 +29,27 @@ export interface SalesTableRow {
 
 export function SalesTableClient({ rows }: { rows: SalesTableRow[] }) {
   const router = useRouter();
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+
+  // ↑ / ↓ move between bills, Enter opens, F10 reprints (scope "sales-list").
+  const rowEls = () => Array.from(bodyRef.current?.querySelectorAll<HTMLTableRowElement>("tr[data-sale-id]") ?? []);
+  const focusedRow = () => rowEls().find((r) => r === document.activeElement) ?? null;
+  const moveRow = (delta: number) => {
+    const rowsEls = rowEls();
+    if (rowsEls.length === 0) return false;
+    const i = rowsEls.indexOf(focusedRow() as HTMLTableRowElement);
+    const next = i === -1 ? (delta > 0 ? 0 : rowsEls.length - 1) : Math.min(rowsEls.length - 1, Math.max(0, i + delta));
+    rowsEls[next].focus();
+    rowsEls[next].scrollIntoView({ block: "nearest" });
+  };
+  useKeyScope("sales-list");
+  useKeyAction("sales.down", () => moveRow(1));
+  useKeyAction("sales.up", () => moveRow(-1));
+  useKeyAction("sales.print", () => {
+    const id = focusedRow()?.dataset.saleId;
+    if (!id) return false;
+    router.push(`/dashboard/sales/${id}/print?format=thermal`);
+  });
 
   return (
     <TableWrapper>
@@ -43,7 +65,7 @@ export function SalesTableClient({ rows }: { rows: SalesTableRow[] }) {
             <th className="text-right">Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={bodyRef}>
           {rows.map(({ sale, customer }) => {
             const name = customer?.name || sale.customerName || "Walk-in customer";
             const isCancelled = sale.status === "cancelled";
@@ -55,6 +77,7 @@ export function SalesTableClient({ rows }: { rows: SalesTableRow[] }) {
             return (
               <tr
                 key={sale.id}
+                data-sale-id={sale.id}
                 role="link"
                 tabIndex={0}
                 onClick={() => router.push(href)}
@@ -117,7 +140,7 @@ export function SalesTableClient({ rows }: { rows: SalesTableRow[] }) {
                     <Link
                       href={`/dashboard/sales/${sale.id}/print?format=thermal`}
                       className="btn btn-secondary btn-icon !h-7 !w-7"
-                      title="Print Thermal 80mm Slip"
+                      title="Print Thermal 80mm Slip (F10 on a selected row)"
                     >
                       <Printer className="h-3.5 w-3.5" />
                     </Link>

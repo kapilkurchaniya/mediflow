@@ -158,6 +158,18 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "list.export", scope: "list", group: G_LIST, label: "Export (or print) this list", keys: both("Alt+P", "Ctrl+Y") },
   { id: "list.filter", scope: "list", group: G_LIST, label: "Filter / search this list", keys: both("F10") },
 
+  // ── Purchase entry (GRN) ──
+  { id: "grn.addLine", scope: "grn", group: G_GRN, label: "Add line", keys: both("F2"), hint: true },
+  { id: "grn.import", scope: "grn", group: G_GRN, label: "Import distributor bill (CSV / PDF / photo)", keys: both("Ctrl+O"), hint: true },
+  { id: "grn.save", scope: "grn", group: G_GRN, label: "Post purchase", keys: { mediflow: ["Mod+Enter", "End"], marg: ["End", "Mod+Enter", "Ctrl+W"] }, hint: true },
+  { id: "grn.nextField", scope: "grn", group: G_GRN, label: "Next field (last field adds a line)", keys: both("Enter"), displayOnly: true },
+
+  // ── Sales & invoices list ──
+  { id: "sales.down", scope: "sales-list", group: G_SALES, label: "Next bill", keys: both("Down"), inInput: false },
+  { id: "sales.up", scope: "sales-list", group: G_SALES, label: "Previous bill", keys: both("Up"), inInput: false },
+  { id: "sales.open", scope: "sales-list", group: G_SALES, label: "Open selected bill", keys: both("Enter"), displayOnly: true },
+  { id: "sales.print", scope: "sales-list", group: G_SALES, label: "Reprint selected bill", keys: both("F10") },
+
   // ── Sale detail and return ──
   { id: "sale.cancel", scope: "sale-detail", group: G_SALE, label: "Cancel bill (same day)", keys: both("Alt+C") },
   { id: "sale.return", scope: "sale-detail", group: G_SALE, label: "Sale return", keys: both("Alt+R") },
