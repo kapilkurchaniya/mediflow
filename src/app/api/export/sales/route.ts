@@ -1,5 +1,5 @@
 import { db, schema } from "@/server/db";
-import { eq, and, desc, gte, lte } from "drizzle-orm";
+import { eq, and, desc, gte, lte, lt, or } from "drizzle-orm";
 import { getAuthCtx, can } from "@/server/rbac";
 import { format } from "date-fns";
 import { escapeCsvCell } from "@/lib/csv";
@@ -61,13 +61,26 @@ export async function GET(request: Request) {
       async start(controller) {
         try {
           controller.enqueue(encoder.encode(`${headerLine}\n`));
-          let offset = 0;
+          let exportedCount = 0;
+          let cursorCreatedAt: Date | null = null;
+          let cursorId: string | null = null;
 
-          while (offset < MAX_EXPORT_ROWS) {
-            const batchLimit = Math.min(CHUNK_SIZE, MAX_EXPORT_ROWS - offset);
+          while (exportedCount < MAX_EXPORT_ROWS) {
+            const batchLimit = Math.min(CHUNK_SIZE, MAX_EXPORT_ROWS - exportedCount);
+            const chunkConditions = [...conditions];
+            if (cursorCreatedAt && cursorId) {
+              chunkConditions.push(
+                or(
+                  lt(schema.sales.createdAt, cursorCreatedAt),
+                  and(eq(schema.sales.createdAt, cursorCreatedAt), lt(schema.sales.id, cursorId)),
+                )!,
+              );
+            }
+
             const sales = await db
               .select({
                 sale: {
+                  id: schema.sales.id,
                   invoiceNo: schema.sales.invoiceNo,
                   completedAt: schema.sales.completedAt,
                   createdAt: schema.sales.createdAt,
@@ -90,10 +103,9 @@ export async function GET(request: Request) {
               })
               .from(schema.sales)
               .leftJoin(schema.customers, eq(schema.sales.customerId, schema.customers.id))
-              .where(and(...conditions))
-              .orderBy(desc(schema.sales.createdAt))
-              .limit(batchLimit)
-              .offset(offset);
+              .where(and(...chunkConditions))
+              .orderBy(desc(schema.sales.createdAt), desc(schema.sales.id))
+              .limit(batchLimit);
 
             if (sales.length === 0) break;
 
@@ -126,7 +138,10 @@ export async function GET(request: Request) {
 
             controller.enqueue(encoder.encode(`${chunkLines.join("\n")}\n`));
             if (sales.length < batchLimit) break;
-            offset += sales.length;
+            const lastSale = sales[sales.length - 1].sale;
+            cursorCreatedAt = lastSale.createdAt!;
+            cursorId = lastSale.id;
+            exportedCount += sales.length;
           }
 
           controller.close();
