@@ -33,7 +33,14 @@ export function resolvePreset(key: string): { from: string | null; to: string | 
  * Client-side date range filter with preset chips + custom date inputs.
  * Works via URL search params — no client state needed on the page component.
  */
-export function DateRangeFilter({ defaultRange = "all" }: { defaultRange?: PresetKey } = {}) {
+export function DateRangeFilter({
+  defaultRange = "all",
+  dateRangeKey = true,
+}: {
+  defaultRange?: PresetKey;
+  /** Bind F2 to this filter (list screens). Turn off where F2 must keep its global meaning (dashboard home → new bill). */
+  dateRangeKey?: boolean;
+} = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -46,7 +53,7 @@ export function DateRangeFilter({ defaultRange = "all" }: { defaultRange?: Prese
 
   // F2 (list scope): jump to the date range; Tab / arrows + Enter pick a preset.
   useListKeys({
-    onDateRange: () => {
+    onDateRange: dateRangeKey ? () => {
       const root = rootRef.current;
       if (!root) return false;
       const target =
@@ -54,7 +61,7 @@ export function DateRangeFilter({ defaultRange = "all" }: { defaultRange?: Prese
         root.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
         root.querySelector<HTMLElement>("button");
       target?.focus();
-    },
+    } : undefined,
   });
 
   const updateParams = useCallback(
