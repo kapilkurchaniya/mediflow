@@ -3,6 +3,14 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useSyncExternalStore, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { AllowedStoreItem } from "@/server/domain/stores";
+import { KeyboardProvider, useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
+import type { ShortcutProfile } from "@/lib/keyboard/registry";
+
+/** The store's keyboard profile (Settings › Control Room › Shortcut preset). */
+export function getShortcutProfile(store: AllowedStoreItem | null | undefined): ShortcutProfile {
+  const preset = (store as { settings?: { shortcutPreset?: ShortcutProfile } } | null | undefined)?.settings?.shortcutPreset;
+  return preset === "marg" ? "marg" : "mediflow";
+}
 
 function subscribeOnline(callback: () => void) {
   window.addEventListener("online", callback);
@@ -134,7 +142,6 @@ export function ShellProvider({
 }) {
   const permissionSet = React.useMemo(() => new Set(permissions), [permissions]);
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -205,105 +212,21 @@ export function ShellProvider({
     }
   }, [pathname]);
 
-  // Global keyboard shortcuts (Cmd+K, Ctrl+B, ?, Esc)
+  // Esc closes shell overlays. Every other shortcut goes through KeyboardProvider
+  // (see ShellKeyBindings below and src/lib/keyboard/registry.ts).
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isInput = target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-
-      // Cmd+K or Ctrl+K -> Command Palette
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setCommandOpen((o) => !o);
-        return;
-      }
-
-      // Ctrl+B -> Toggle Sidebar Collapse
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        toggleCollapsed();
-        return;
-      }
-
-      // Ctrl+Shift+S -> Open Store Switcher
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        setStoreSwitcherOpen((o) => !o);
-        return;
-      }
-
-      // Ctrl + U -> Quick Store / Operator Switcher (U8)
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "u") {
-        e.preventDefault();
-        setStoreSwitcherOpen((o) => !o);
-        return;
-      }
-
-      // '?' key (Shift + /) or Ctrl + F1 -> Shortcuts cheat sheet
-      if ((!isInput && e.key === "?" && !e.ctrlKey && !e.metaKey) || (e.ctrlKey && (e.key === "F1" || e.key === "f1"))) {
-        e.preventDefault();
-        setShortcutsOpen((o) => !o);
-        return;
-      }
-
-      // F12 or Alt + F12 -> Floating Counter Calculator
-      if (e.key === "F12" || (e.altKey && e.key === "F12")) {
-        e.preventDefault();
-        setCalculatorOpen((o) => !o);
-        return;
-      }
-
-      // Alt + [Key] -> Global ERP Hotkeys (skip if screen handler already consumed it)
-      if (!e.defaultPrevented && e.altKey && !e.ctrlKey && !e.metaKey) {
-        const code = e.code;
-        const k = e.key.toLowerCase();
-        if ((code === "KeyN" || k === "n") && pathname !== "/dashboard/sales/pos") {
-          e.preventDefault();
-          if (currentStore?.kind === "warehouse") {
-            router.push("/dashboard/inventory/transfers/new");
-          } else {
-            router.push("/dashboard/sales/pos");
-          }
-          return;
-        }
-        if (code === "KeyP" || k === "p") {
-          e.preventDefault();
-          router.push("/dashboard/purchases/new");
-          return;
-        }
-        if (code === "KeyM" || k === "m") {
-          e.preventDefault();
-          if (currentStore?.kind !== "warehouse") {
-            router.push("/dashboard/sales/register");
-          }
-          return;
-        }
-        if (code === "KeyI" || k === "i") {
-          e.preventDefault();
-          router.push("/dashboard/inventory");
-          return;
-        }
-        if (code === "KeyL" || k === "l") {
-          e.preventDefault();
-          router.push("/dashboard/accounting/ledger");
-          return;
-        }
-      }
-
-      // Escape -> close any open modal
-      if (e.key === "Escape") {
-        if (commandOpen) setCommandOpen(false);
-        if (shortcutsOpen) setShortcutsOpen(false);
-        if (calculatorOpen) setCalculatorOpen(false);
-        if (notificationsOpen) setNotificationsOpen(false);
-        if (storeSwitcherOpen) setStoreSwitcherOpen(false);
-        if (mobileOpen) setMobileOpen(false);
-      }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setCommandOpen(false);
+      setShortcutsOpen(false);
+      setCalculatorOpen(false);
+      setNotificationsOpen(false);
+      setStoreSwitcherOpen(false);
+      setMobileOpen(false);
     };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [commandOpen, shortcutsOpen, calculatorOpen, notificationsOpen, storeSwitcherOpen, mobileOpen, toggleCollapsed, router, currentStore?.kind]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
     <ShellContext.Provider
@@ -339,7 +262,10 @@ export function ShellProvider({
         permissions: permissionSet,
       }}
     >
-      {children}
+      <KeyboardProvider profile={getShortcutProfile(currentStore)} permissions={permissionSet}>
+        <ShellKeyBindings />
+        {children}
+      </KeyboardProvider>
     </ShellContext.Provider>
   );
 }
@@ -350,4 +276,67 @@ export function useShell() {
     throw new Error("useShell must be used within a ShellProvider");
   }
   return context;
+}
+
+
+/**
+ * Global shortcuts (scope "global" in src/lib/keyboard/registry.ts). Screen scopes such as POS or
+ * the cash register override these keys while they are mounted.
+ */
+function ShellKeyBindings() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const {
+    currentStore,
+    permissions,
+    commandOpen,
+    shortcutsOpen,
+    calculatorOpen,
+    storeSwitcherOpen,
+    setCommandOpen,
+    setShortcutsOpen,
+    toggleCalculator,
+    setStoreSwitcherOpen,
+    toggleCollapsed,
+  } = useShell();
+  const isWarehouse = currentStore?.kind === "warehouse";
+
+  // An open shell overlay blocks screen keys (only palette / cheat sheet / calculator still work).
+  useKeyScope("modal", commandOpen || shortcutsOpen || calculatorOpen || storeSwitcherOpen);
+
+  const go = (href: string) => () => {
+    if (pathname === href) return;
+    router.push(href);
+  };
+
+  useKeyAction("global.pos", () => {
+    if (isWarehouse) {
+      if (!permissions.has("inventory.view")) return false;
+      router.push("/dashboard/inventory/transfers/new");
+      return;
+    }
+    if (!permissions.has("sale.create")) return false;
+    if (pathname !== "/dashboard/sales/pos") router.push("/dashboard/sales/pos");
+  });
+  useKeyAction("global.purchase.new", go("/dashboard/purchases/new"));
+  useKeyAction("global.sales", () => {
+    if (isWarehouse) return false;
+    go("/dashboard/sales")();
+  });
+  useKeyAction("global.inventory", go("/dashboard/inventory"));
+  useKeyAction("global.ledger", go("/dashboard/accounting/ledger"));
+  useKeyAction("global.vouchers", go("/dashboard/accounting/vouchers"));
+  useKeyAction("global.outstanding", go("/dashboard/accounting/outstanding"));
+  useKeyAction("global.pdc", go("/dashboard/accounting/pdc"));
+  useKeyAction("global.receipts", go("/dashboard/accounting/receipts"));
+  useKeyAction("global.printers", go("/dashboard/settings/printers"));
+
+  useKeyAction("global.palette", () => setCommandOpen(!commandOpen));
+  useKeyAction("global.shortcuts", () => setShortcutsOpen(!shortcutsOpen));
+  useKeyAction("global.calculator", () => toggleCalculator());
+  useKeyAction("global.storeSwitcher", () => setStoreSwitcherOpen(!storeSwitcherOpen));
+  useKeyAction("global.sidebar", () => toggleCollapsed());
+  useKeyAction("global.refresh", () => router.refresh());
+
+  return null;
 }
