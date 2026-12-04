@@ -146,7 +146,8 @@ export default async function DashboardPage({
 
       {/* Date Filter Bar */}
       <div className="card px-4 py-3 bg-white/70 backdrop-blur-xs">
-        <DateRangeFilter />
+        {/* F2 stays "new bill" on the home screen (Marg habit), so this filter does not claim it. */}
+        <DateRangeFilter dateRangeKey={false} />
       </div>
 
       {/* KPIs */}

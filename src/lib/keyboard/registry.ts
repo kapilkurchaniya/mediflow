@@ -88,7 +88,6 @@ const G_LIST = "Lists & reports";
 const G_SALE = "Bill";
 const G_GRN = "Purchase entry";
 const G_INV = "Item master";
-const G_LEDGER = "Ledger";
 const G_SALES = "Sales & invoices";
 
 export const KEY_ACTIONS: KeyAction[] = [
@@ -170,6 +169,11 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "sales.open", scope: "sales-list", group: G_SALES, label: "Open selected bill", keys: both("Enter"), displayOnly: true },
   { id: "sales.print", scope: "sales-list", group: G_SALES, label: "Reprint selected bill", keys: both("F10") },
 
+  // ── Item master ──
+  { id: "inv.new", scope: "inventory", group: G_INV, label: "New item", keys: both("F2"), permission: "medicine.manage" },
+  { id: "inv.batches", scope: "inventory", group: G_INV, label: "Batches & stock", keys: both("F4") },
+  { id: "inv.stocktake", scope: "inventory", group: G_INV, label: "New stock count (stocktake)", keys: both("Insert"), permission: "inventory.adjust" },
+
   // ── Sale detail and return ──
   { id: "sale.cancel", scope: "sale-detail", group: G_SALE, label: "Cancel bill (same day)", keys: both("Alt+C") },
   { id: "sale.return", scope: "sale-detail", group: G_SALE, label: "Sale return", keys: both("Alt+R") },
@@ -191,6 +195,3 @@ export function groupsInOrder(actions: readonly KeyAction[]): string[] {
   for (const a of actions) if (!seen.includes(a.group)) seen.push(a.group);
   return seen;
 }
-
-// Re-exported so callers only import from one place.
-export { G_LIST, G_GRN, G_INV, G_LEDGER, G_SALES };
