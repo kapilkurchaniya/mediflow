@@ -388,13 +388,17 @@ Role for these tests: **cashier** unless stated. Open **New bill** (F2).
 Expect: the heading **POS Billing Counter**; left: search + bill table (**Item & Batch, Qty, Rate, Disc %, Total**); right: **Customer**, doctor/Rx section, summary, **Payment Method** (Cash / UPI / Card), **Complete & Print**.
 | Key | Does |
 |---|---|
-| `F2` | clear / new bill (asks to confirm) |
-| `F3` or `Ctrl+F` | focus search |
-| `F4` | quick-add customer window |
+| `F2` | new bill (asks to confirm if the bill has lines) |
+| `F3`, `Insert` or `/` | focus search |
 | `↑ ↓ Enter` | pick a search result |
+| `F5` | focus the customer box |
+| `F6` / `F7` | park bill / recall parked bills |
+| `F8` | payment window (`U` toggles the UPI QR) |
+| `F10`, `End`, `Ctrl+Enter` | complete the bill |
+| `Alt+T` | tax (GST) breakup, nothing saved |
 | `Esc` | close modal / results |
 | fast digits + `Enter` | barcode scan adds the item |
-The speaker icon toggles beeps. **`F6`/`F7`/`F8` must do nothing** (hold/payment are ⏳).
+The dark key bar under the cart lists the main keys. The speaker icon toggles beeps. Full key list: `USER_MANUAL.md` §17, or press `?`.
 
 ### POS-2 · A complete cash sale and its side-effects ✅
 1. Search `para`; add **P1**, qty 2 (PARA at ₹105). Payment **Cash**. **Complete & Print**.
@@ -499,6 +503,20 @@ Edge: if the store's state is not a 2-digit code (the seed uses `MH`) and the st
 Expect: pass: the same `clientSaleId` sent twice (even in parallel) creates exactly one sale and one stock deduction. (The POS screen does not send an id yet; held bills and offline sync will.)
 
 ---
+
+### POS-17 · Keyboard: scopes, profiles and safety ✅
+Role: owner (has every permission). Profile is set in **Settings › Control Room › Shortcut preset**.
+Steps and expect:
+1. **No mouse bill.** On POS: `F3` → type a medicine → `Enter` → `+` → `F8` → `Esc` → `End`. • The bill completes; no mouse needed.
+2. **Calculator once.** On POS press `F12`; then open `F8` and press `F12` again. • The calculator opens each time (it used to open and close on the same press).
+3. **Screen beats global.** On **Cash register** with a shift open press `Alt+P`. • The X-report opens; you do **not** land on New purchase. On the dashboard `Alt+P` opens New purchase.
+4. **F2 off POS.** On **Vouchers** press `F2`. • You go to POS. On a report with a date filter, `F2` moves focus to the date presets instead.
+5. **Classic profile.** Switch the store to Classic, add 2 lines, press `F10`. • A tax breakup appears and the bill is **not** saved. `Esc`, then `F2`. • The park dialog opens; after parking the cart is empty and `F7` brings the bill back. `Ctrl+W` completes a bill. `Ctrl+J` opens the search palette.
+6. **Permissions.** As **cashier** press `Alt+V`, `Alt+P`. • Nothing happens (no access).
+7. **Typing is safe.** In the customer box type `/`, `?`, `u`. • The characters are typed; no shortcut fires.
+8. **Mac.** On a Mac, `Option+P` opens New purchase and `⌘+K` the palette.
+9. **Lists.** On **Sales & invoices** press `↓` twice, `F10`. • The thermal reprint of the selected bill opens. On a report, `Alt+P` exports (or prints) and `F10` focuses the search/filter.
+10. **Purchase entry.** On **New purchase** press `F2`. • A line is added with the cursor in it; `Enter` walks the fields and never posts the purchase. `Ctrl+O` opens the import window.
 
 ## 8. Suppliers and purchases
 

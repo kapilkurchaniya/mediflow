@@ -587,7 +587,7 @@ Run sales on 31 Mar and 1 Apr (test DB with an injected date). **Expected:** the
 `curl -I https://staging.../dashboard` shows CSP, `X-Frame-Options: DENY`, `Referrer-Policy`. `npm audit` shows no critical issues; `gitleaks detect` is clean.
 
 ### A-6.5 ⏳ A6.5 POS resilience
-Throw an error inside the POS (devtools); the **cart survives** (restored from IndexedDB). Complete a bill with the keyboard only. Test print on an 80 mm thermal printer.
+Throw an error inside the POS (devtools); the **cart survives** (restored from IndexedDB). Complete a bill with the keyboard only. Test print on an 80 mm thermal printer. Keyboard checks (scopes, Classic profile, permissions, Mac): `MANUAL_TESTING.md` POS-17; unit tests `tests/unit/keymap.test.ts`.
 
 ### A-6.6 ⏳ A6.6 Deprecated columns dropped
 `\d medicines` has no `rack_id`; racks still work (per-store settings).
