@@ -141,6 +141,22 @@ export function RetailPosTerminal() {
     return () => window.removeEventListener("mediflow:store-switch", onStoreSwitch);
   }, [dispatch, refreshMeta]);
 
+  // Auto-sync offline queue and refresh counter metadata on reconnect or tab focus
+  useEffect(() => {
+    const onReconnectOrFocus = () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (document.visibilityState === "hidden") return;
+      void posDs.triggerSyncNow();
+      void refreshMeta();
+    };
+    window.addEventListener("online", onReconnectOrFocus);
+    document.addEventListener("visibilitychange", onReconnectOrFocus);
+    return () => {
+      window.removeEventListener("online", onReconnectOrFocus);
+      document.removeEventListener("visibilitychange", onReconnectOrFocus);
+    };
+  }, [posDs, refreshMeta]);
+
   useEffect(() => {
     if (!rxId || !currentStore?.id || loadedRxIdRef.current === rxId) return;
     loadedRxIdRef.current = rxId;
@@ -166,7 +182,10 @@ export function RetailPosTerminal() {
             },
           });
         } else if (prescription.patientPhone) {
-          const matchedCustomers = await ds.getCustomers(prescription.patientPhone).catch(() => []);
+          const matchedCustomers = await ds.getCustomers(prescription.patientPhone).catch((err) => {
+            console.warn("[POS Rx Prefill] Customer lookup failed:", err);
+            return [];
+          });
           const exactCust =
             matchedCustomers.find((c) => c.phone === prescription.patientPhone) ?? matchedCustomers[0];
           if (exactCust && active) {
@@ -200,7 +219,10 @@ export function RetailPosTerminal() {
         const missingItems: string[] = [];
 
         for (const item of items) {
-          const results = await ds.searchItems(item.medicineName).catch(() => []);
+          const results = await ds.searchItems(item.medicineName).catch((err) => {
+            console.warn(`[POS Rx Prefill] Item search failed for ${item.medicineName}:`, err);
+            return [];
+          });
           const exactById = item.medicineId
             ? results.find((r) => r.medicine.id === item.medicineId && r.batches.length > 0)
             : undefined;

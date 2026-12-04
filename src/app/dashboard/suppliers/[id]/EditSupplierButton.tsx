@@ -101,6 +101,15 @@ export function EditSupplierButton({ supplier }: { supplier: EditableSupplier })
     });
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isPending) setIsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, isPending]);
+
   return (
     <>
       <button
@@ -115,8 +124,17 @@ export function EditSupplierButton({ supplier }: { supplier: EditableSupplier })
       {isOpen &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-            <div className="card w-full max-w-xl p-6 shadow-xl space-y-4 my-auto">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !isPending) setIsOpen(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="card w-full max-w-xl p-6 shadow-xl space-y-4 my-auto"
+            >
               <div className="flex items-center justify-between border-b pb-3">
                 <div>
                   <h2 className="text-base font-bold text-ink-900">Edit Supplier</h2>
