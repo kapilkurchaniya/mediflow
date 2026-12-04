@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Printer, Download, ArrowLeft } from "lucide-react";
 import { PageHeader } from "./ui";
 import { PrintWatermark } from "./PrintWatermark";
+import { useListKeys } from "@/lib/keyboard/useListKeys";
 
 interface ReportShellProps {
   eyebrow?: string;
@@ -38,6 +39,17 @@ export function ReportShell({
   const handlePrint = () => {
     window.print();
   };
+
+  // Alt+P / Ctrl+Y (list scope): export the report as CSV, or print it when it has no export.
+  useListKeys({
+    onExport: () => {
+      if (onExportCsv) {
+        if (!exportLoading) onExportCsv();
+      } else {
+        handlePrint();
+      }
+    },
+  });
 
   return (
     <div className="page space-y-6">
