@@ -160,8 +160,8 @@ const STATIC_ROUTE_CATALOG: Record<string, RouteMeta> = {
     description: "Configure 80mm thermal & A4 printers and build custom HTML billing templates manually or from a physical bill photo via OCR.",
   },
   "/dashboard/orders": {
-    title: "Omnichannel Orders (Coming Soon)",
-    description: "Upcoming unified order hub for WhatsApp carts, online storefront & home-delivery dispatch.",
+    title: "Omnichannel Orders",
+    description: "Unified order hub for WhatsApp carts, online storefront & home-delivery dispatch.",
   },
   "/dashboard/purchases/reorder": {
     title: "Smart Reorder Suggestions",

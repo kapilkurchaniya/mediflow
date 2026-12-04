@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { refreshMobileSession } from "@/server/domain/mobile/auth";
-import { checkMobileAuthRateLimit, getClientIp } from "@/server/domain/mobile/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/server/domain/mobile/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    const rl = checkMobileAuthRateLimit(`mobile_refresh:${ip}`, 30, 60_000);
+    const rl = await checkDistributedRateLimit(`mobile_refresh:${ip}`, 30, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { success: false, error: "RATE_LIMITED", message: "Too many refresh requests. Please try again shortly." },

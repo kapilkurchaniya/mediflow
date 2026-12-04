@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
+import { useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 
 interface ReturnSaleButtonProps {
   saleId: string;
@@ -12,18 +12,9 @@ interface ReturnSaleButtonProps {
 export function ReturnSaleButton({ saleId }: ReturnSaleButtonProps) {
   const router = useRouter();
 
-  // Listen for Alt + R keyboard shortcut
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.altKey && (e.key === "r" || e.key === "R")) {
-        e.preventDefault();
-        router.push(`/dashboard/sales/${saleId}/return`);
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [router, saleId]);
+  // Alt+R: action "sale.return".
+  useKeyScope("sale-detail");
+  useKeyAction("sale.return", () => router.push(`/dashboard/sales/${saleId}/return`));
 
   return (
     <Link

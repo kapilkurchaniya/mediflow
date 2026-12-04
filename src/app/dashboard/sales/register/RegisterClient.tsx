@@ -34,6 +34,7 @@ import {
   calculateDenominationTotalPaise,
 } from "@/lib/cash-register";
 import type { CurrentShiftStats } from "@/server/domain/cash-sessions";
+import { useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 
 interface ShiftHistoryRow {
   id: string;
@@ -127,42 +128,29 @@ export function RegisterClient({
     };
   }, [shiftData?.session.openedAt]);
 
-  // Keyboard accelerators (MARG / POS standard)
+  // Keyboard accelerators: scope "register" in src/lib/keyboard/registry.ts. Alt+P here prints the
+  // X-report; the global Alt+P (new purchase) is shadowed while this screen is open.
+  useKeyScope("register");
+  useKeyScope("modal", isOpenModalOpen || isCloseModalOpen);
+  useKeyAction("register.open", () => {
+    if (!shiftData) setIsOpenModalOpen(true);
+  });
+  useKeyAction("register.close", () => {
+    if (shiftData) setIsCloseModalOpen(true);
+  });
+  useKeyAction("register.xReport", () => {
+    if (shiftData) router.push("/dashboard/sales/register/x-report/print");
+  });
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Do not trigger if inside another modal or input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        if (e.key === "Escape") {
-          setIsOpenModalOpen(false);
-          setIsCloseModalOpen(false);
-        }
-        return;
-      }
-
-      if (e.key === "F4") {
-        e.preventDefault();
-        if (!shiftData) {
-          setIsOpenModalOpen(true);
-        }
-      } else if (e.key === "F8") {
-        e.preventDefault();
-        if (shiftData) {
-          setIsCloseModalOpen(true);
-        }
-      } else if (e.key === "p" && (e.ctrlKey || e.altKey)) {
-        e.preventDefault();
-        if (shiftData) {
-          router.push("/dashboard/sales/register/x-report/print");
-        }
-      } else if (e.key === "Escape") {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
         setIsOpenModalOpen(false);
         setIsCloseModalOpen(false);
       }
     };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [shiftData, router]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Auto focus first input when modal opens
   useEffect(() => {

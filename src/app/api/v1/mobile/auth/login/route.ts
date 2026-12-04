@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { loginMobile } from "@/server/domain/mobile/auth";
-import { checkMobileAuthRateLimit, getClientIp } from "@/server/domain/mobile/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/server/domain/mobile/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
     const { email, password, deviceUuid, deviceName, platform, pushToken } = body;
 
     const ip = getClientIp(req.headers);
-    const rl = checkMobileAuthRateLimit(`mobile_login:${ip}:${String(email ?? "").toLowerCase()}`, 10, 60_000);
+    const rl = await checkDistributedRateLimit(`mobile_login:${ip}:${String(email ?? "").toLowerCase()}`, 10, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { success: false, error: "RATE_LIMITED", message: "Too many login attempts. Please try again shortly." },

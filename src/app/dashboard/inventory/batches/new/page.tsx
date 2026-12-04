@@ -265,12 +265,16 @@ export default function NewBatchPage() {
         isOpen={isAddMedOpen}
         onClose={() => setIsAddMedOpen(false)}
         onCreated={async (med) => {
-          const data = await getMedicines("", 1000).catch(() => []);
-          const mapped = data.map((m) => ({ id: m.medicine.id, name: m.medicine.name, raw: m.medicine }));
-          setMedicines(mapped);
-          setSelectedMedicineId(med.id);
-          const found = mapped.find((m) => m.id === med.id);
-          setSelectedMedicine(found ? found.raw : null);
+          try {
+            const data = await getMedicines("", 1000);
+            const mapped = data.map((m) => ({ id: m.medicine.id, name: m.medicine.name, raw: m.medicine }));
+            setMedicines(mapped);
+            setSelectedMedicineId(med.id);
+            const found = mapped.find((m) => m.id === med.id);
+            setSelectedMedicine(found ? found.raw : null);
+          } catch (err: unknown) {
+            setLoadError(err instanceof Error ? err.message : "Created item, but failed to refresh medicines list.");
+          }
         }}
       />
     </div>

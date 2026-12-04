@@ -18,6 +18,7 @@ import { BranchSettingsButton } from "./_components/BranchSettingsButton";
 import { EditMedicineButton } from "./_components/EditMedicineButton";
 import { BulkPackUpdaterModal } from "./_components/BulkPackUpdaterModal";
 import { MedicineCatalogFilterBar } from "./_components/MedicineCatalogFilterBar";
+import { InventoryKeys } from "./_components/InventoryKeys";
 import { getMedicineSegmentLabel, type MedicineSegmentFilter } from "@/lib/inventory/medicine-segments";
 import { Pagination } from "@/app/components/Pagination";
 
@@ -94,6 +95,7 @@ export default async function InventoryPage({
 
   return (
     <div className="page space-y-6">
+      <InventoryKeys canManage={canManage} canAdjust={canAdjust} />
       <PageHeader
         title="Item master"
         description="Your catalogue of medicines with pricing, HSN and GST configuration."

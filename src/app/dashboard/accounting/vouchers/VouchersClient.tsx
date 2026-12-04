@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, FilePlus2, FileSpreadsheet, Plus, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
 import { LiveKeybar } from "@/app/components/LiveKeybar";
+import { useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 import {
   postContraVoucherAction,
   postManualJournalAction,
@@ -90,27 +91,18 @@ export function VouchersClient({
   const [noteAmountRs, setNoteAmountRs] = useState("");
   const [noteNarration, setNoteNarration] = useState("");
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "F4") {
-        e.preventDefault();
-        setTab("journal");
-      } else if (e.key === "F5") {
-        e.preventDefault();
-        setTab("note");
-        setNoteType("debit_note");
-      } else if (e.key === "F6") {
-        e.preventDefault();
-        setTab("note");
-        setNoteType("credit_note");
-      } else if (e.key === "F7") {
-        e.preventDefault();
-        setTab("contra");
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // F4–F7 switch voucher type (Marg order): scope "vouchers" in src/lib/keyboard/registry.ts.
+  useKeyScope("vouchers");
+  useKeyAction("vch.journal", () => setTab("journal"));
+  useKeyAction("vch.debit", () => {
+    setTab("note");
+    setNoteType("debit_note");
+  });
+  useKeyAction("vch.credit", () => {
+    setTab("note");
+    setNoteType("credit_note");
+  });
+  useKeyAction("vch.contra", () => setTab("contra"));
 
   const totalDebitPaise = jvLines.reduce((s, l) => s + Math.round((parseFloat(l.debitRs) || 0) * 100), 0);
   const totalCreditPaise = jvLines.reduce((s, l) => s + Math.round((parseFloat(l.creditRs) || 0) * 100), 0);
@@ -587,7 +579,7 @@ export function VouchersClient({
         )}
       </div>
 
-      <LiveKeybar scope="vouchers" />
+      <LiveKeybar />
     </div>
   );
 }

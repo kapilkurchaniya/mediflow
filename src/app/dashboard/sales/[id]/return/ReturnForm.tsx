@@ -19,6 +19,7 @@ import { computeSaleLine } from "@/lib/money";
 import { CANCELLATION_REASON_PRESETS } from "@/lib/cancellation-reasons";
 import { createSaleReturnAction } from "@/app/actions/sales";
 import type { ReturnableSaleDetails } from "@/server/domain/sales/return-sale";
+import { useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 
 interface ReturnFormProps {
   data: ReturnableSaleDetails;
@@ -232,15 +233,16 @@ export function ReturnForm({ data }: ReturnFormProps) {
     });
   };
 
-  // Keyboard shortcut listener (Alt+S or Ctrl+Enter to submit, Esc to go back)
+  // Alt+S or Ctrl/Cmd+Enter submits (action "return.save"); Esc outside a field goes back.
+  useKeyScope("sale-return");
+  useKeyAction("return.save", () => {
+    void handleSubmitReturn();
+  });
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
-      if ((e.altKey && e.key.toLowerCase() === "s") || (e.ctrlKey && e.key === "Enter")) {
-        e.preventDefault();
-        handleSubmitReturn();
-      } else if (e.key === "Escape" && !inInput) {
+      if (e.key === "Escape" && !inInput) {
         e.preventDefault();
         router.push(`/dashboard/sales/${sale.id}`);
       }

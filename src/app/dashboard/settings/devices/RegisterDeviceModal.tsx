@@ -46,6 +46,14 @@ export function RegisterDeviceModal({
   };
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isPending) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isPending, onClose]);
+
+  useEffect(() => {
     let cancelled = false;
     if (storeId) {
       getNextDeviceCodeAction(storeId)
@@ -54,7 +62,11 @@ export function RegisterDeviceModal({
             setCode((prev) => (prev ? prev : next));
           }
         })
-        .catch(() => {});
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setError(err instanceof Error ? err.message : "Could not load suggested device code.");
+          }
+        });
     }
     return () => {
       cancelled = true;
@@ -97,12 +109,22 @@ export function RegisterDeviceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-xl border border-ink-150 bg-white p-6 shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isPending) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="register-device-title"
+        className="w-full max-w-md rounded-xl border border-ink-150 bg-white p-6 shadow-xl"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-ink-100">
           <div className="flex items-center gap-2">
             <Monitor className="h-5 w-5 text-brand-600" />
-            <h3 className="text-base font-semibold text-ink-900">Register Billing Terminal</h3>
+            <h3 id="register-device-title" className="text-base font-semibold text-ink-900">Register Billing Terminal</h3>
           </div>
           <button
             type="button"

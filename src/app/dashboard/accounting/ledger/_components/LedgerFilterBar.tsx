@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { DateRangeFilter } from "@/app/components/DateRangeFilter";
 import type { AccountInfo, LedgerFilter, ReportStoreScope } from "@/server/domain/accounting-reports";
 import { exportLedgerCsvAction } from "@/app/actions/accounting-reports";
+import { useListKeys } from "@/lib/keyboard/useListKeys";
 
 interface StoreOption {
   id: string;
@@ -46,6 +47,13 @@ export function LedgerFilterBar({
   const router = useRouter();
   const [isExporting, setIsExporting] = useState(false);
 
+  // List keys: F10 focuses this filter bar, Alt+P / Ctrl+Y exports the ledger.
+  useListKeys({
+    onExport: () => {
+      if (!isExporting) void handleExport();
+    },
+  });
+
   async function handleExport() {
     try {
       setIsExporting(true);
@@ -76,7 +84,7 @@ export function LedgerFilterBar({
   }
 
   return (
-    <div className="card bg-white border border-slate-200 p-4 shadow-xs space-y-3">
+    <div data-key-filter className="card bg-white border border-slate-200 p-4 shadow-xs space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Account Selector */}
         <div className="form-control min-w-[280px]">

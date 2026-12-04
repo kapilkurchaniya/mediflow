@@ -9,6 +9,7 @@ import { isToolUIPart, getToolName, type UIMessage } from "ai";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AIToolCard, type ToolInvocationRecord } from "./ai/AIToolCard";
+import { useKeyAction } from "@/lib/keyboard/KeyboardProvider";
 
 const SUGGESTIONS = [
   "Show low-stock items",
@@ -174,13 +175,13 @@ export function AIAssistant() {
     setInput("");
   };
 
-  // Global shortcuts (Ctrl/Cmd + J, Escape to close) and Command Palette open event
+  // Ctrl/Cmd+J (Ctrl+Shift+J in Marg Classic, where Ctrl+J is the palette): action "global.ai".
+  useKeyAction("global.ai", () => setIsOpen((prev) => !prev));
+
+  // Escape closes the panel; the Command Palette can also open it.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "j" || e.key === "J")) {
-        e.preventDefault();
-        setIsOpen((prev) => !prev);
-      } else if (e.key === "Escape") {
+      if (e.key === "Escape") {
         setIsOpen(false);
       }
     };

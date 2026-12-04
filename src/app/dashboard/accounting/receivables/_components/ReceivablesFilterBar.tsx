@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Building2, Search, Calendar } from "lucide-react";
 import type { AgeingMode } from "@/server/domain/receivables";
+import { useListKeys } from "@/lib/keyboard/useListKeys";
 
 interface ReceivablesFilterBarProps {
   asOfDate: string;
@@ -23,6 +24,8 @@ export function ReceivablesFilterBar({
   stores,
   canViewAll,
 }: ReceivablesFilterBarProps) {
+  // List keys: F10 focuses this filter bar.
+  useListKeys({});
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -38,7 +41,7 @@ export function ReceivablesFilterBar({
   };
 
   return (
-    <div className="bg-white p-4 rounded-xl border border-neutral-200 space-y-3 shadow-sm">
+    <div data-key-filter className="bg-white p-4 rounded-xl border border-neutral-200 space-y-3 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Ageing Mode Toggle */}
         <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-lg border border-neutral-200 text-xs font-medium">

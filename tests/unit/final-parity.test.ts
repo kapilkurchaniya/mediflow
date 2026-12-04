@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkDpcoCeilingPrice } from "@/lib/regulatory/dpco-ceiling";
 import { buildGstr9AnnualSummary } from "@/server/domain/reports/gstr9";
-import { detectKeymapConflicts, getBindingsForScope, KEYMAP_REGISTRY } from "@/lib/keyboard/keymap-registry";
+import { findConflicts, getBindingsForScope } from "@/lib/keyboard/keymap-registry";
 
 describe("Final Parity Workstreams: DPCO Ceiling, GSTR-9 Summary & Keymap Registry", () => {
   it("flags formulations exceeding NPPA DPCO ceiling price", () => {
@@ -41,14 +41,7 @@ describe("Final Parity Workstreams: DPCO Ceiling, GSTR-9 Summary & Keymap Regist
   });
 
   it("has zero conflicts in KEYMAP_REGISTRY across both MediFlow and Marg profiles", () => {
-    const mediflowConflicts = detectKeymapConflicts(
-      KEYMAP_REGISTRY.map((b) => ({ scope: b.scope, key: b.mediflowKey, id: b.id })),
-    );
-    const margConflicts = detectKeymapConflicts(
-      KEYMAP_REGISTRY.map((b) => ({ scope: b.scope, key: b.margKey, id: b.id })),
-    );
-    expect(mediflowConflicts).toHaveLength(0);
-    expect(margConflicts).toHaveLength(0);
+    expect(findConflicts()).toEqual([]);
     expect(getBindingsForScope("pos", "marg").some((b) => b.keyLabel.includes("End"))).toBe(true);
   });
 });

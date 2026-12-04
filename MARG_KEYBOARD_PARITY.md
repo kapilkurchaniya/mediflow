@@ -12,7 +12,7 @@
 | § | Section | What you get |
 |---|---|---|
 | 1 | **How Marg's keyboard model works** | The 8 rules behind Marg's keys. Copying the rules matters more than copying individual keys |
-| 2 | **MediFlow's keyboard today** | Everything that actually works, read from code, plus **9 bugs and mismatches** found |
+| 2 | **MediFlow's keyboard today** | Status after the keymap engine (Dec 2026) and what happened to the 9 bugs |
 | 3 | **The complete Marg shortcut map vs MediFlow** | 140 rows covering every Marg shortcut found, by screen, each with MediFlow's equivalent and a status |
 | 4 | **Desktop key capture on Windows, macOS and Linux** | Which keys each OS, webview or desktop environment takes before MediFlow sees them, and the fix for each |
 | 5 | **Design: Marg-compatible, not Marg-shaped** | Two keymap profiles, one registry, and what we adopt, adapt or reject |
@@ -60,57 +60,52 @@ Marg feels fast because of a small set of rules applied everywhere, not because 
 
 ## 2. MediFlow's keyboard today
 
-### 2.1 What actually works (read from code)
+### 2.1 Status (updated 4 December 2026)
 
-| Scope | Key | Action | Where |
-|---|---|---|---|
-| Global | Ctrl/Cmd+K | Command palette (navigation + 5 utilities) | `ShellContext.tsx:212`, `CommandPalette.tsx` |
-| Global | Ctrl+B | Collapse sidebar | `ShellContext.tsx:219` |
-| Global | Ctrl+Shift+S | Store switcher | `ShellContext.tsx:226` |
-| Global | `?` / Ctrl+F1 | Shortcuts cheat sheet | `ShellContext.tsx:233` |
-| Global | F12 / Alt+F12 | Calculator (**broken on POS**, see B3) | `ShellContext.tsx:240` |
-| Global | Alt+N | POS (warehouse store → new transfer) | `ShellContext.tsx:249` |
-| Global | Alt+P | New purchase (GRN) | `ShellContext.tsx:258` |
-| Global | Alt+M | Sales register | `ShellContext.tsx:263` |
-| Global | Alt+I | Inventory | `ShellContext.tsx:270` |
-| Global | Alt+L | "Customers": **404**, see B2 | `ShellContext.tsx:275` |
-| Global | F2 | Go to POS (off the POS page) | `Topbar.tsx:52` |
-| Global | Ctrl+J | AI assistant | `AIAssistant.tsx:88` |
-| Global | Esc | Close any shell modal | `ShellContext.tsx:283` |
-| POS | F2 | New bill / reset (confirms if cart has lines) | `usePosShortcuts.ts` |
-| POS | F3, Insert, `/` | Focus medicine search | `usePosShortcuts.ts` |
-| POS | F4 | Go to cash register | `usePosShortcuts.ts` |
-| POS | F6 / F7 | Park bill / recall parked bills | `usePosShortcuts.ts` |
-| POS | F8 | Payment / split tender (runs compliance check first) | `usePosShortcuts.ts`, `RetailPosTerminal.tsx:229` |
-| POS | F9 | **Promise order** (cheat sheet says substitute, see B1) | `usePosShortcuts.ts`, `RetailPosTerminal.tsx:238` |
-| POS | F10 / End | Complete sale (End only outside inputs) | `usePosShortcuts.ts` |
-| POS | Ctrl+F1 | Cheat sheet | `usePosShortcuts.ts` |
-| POS search | ↑ ↓ Enter Esc | Move through results / add batch / clear; ↓ with no results jumps to cart | `SearchBar.tsx:150–180` |
-| POS cart | ↑ ↓ | Move between rows (↑ on first row → search) | `useCartKeyboard.ts:27–43` |
-| POS cart | Delete / Backspace | Remove line | `useCartKeyboard.ts:45` |
-| POS cart | `+` `-` | Change pack qty (row) or the focused qty field | `useCartKeyboard.ts:63–110` |
-| POS cart | Enter | Row → pack qty → loose qty → back to search | `useCartKeyboard.ts:57,77` |
-| Register | F4 / F8 / Ctrl+P or Alt+P / Esc | Open shift / close shift / print X-report / close | `RegisterClient.tsx:141–157` |
-| Sale return | Alt+S or Ctrl+Enter | Save return | `ReturnForm.tsx:240` |
-| Desktop | (scanner) | Keyboard-wedge scanner buffered and separated from typing | `desktop/hardware-bridge.ts:136–177` |
+Phase K1 (keymap engine) has shipped, together with most of K0, part of K2 and part of K3.
 
-**Not keyboard-driven at all:** purchase entry (GRN), receipts/payments, ledgers, outstanding, reports, inventory list and batch screens, settings. Marg covers all of these by keyboard. The POS screen is the only place we're close.
+**How it works now.**
+- Every shortcut is declared once in `src/lib/keyboard/registry.ts`.
+- One window listener in `KeyboardProvider.tsx` resolves each key press with `dispatcher.ts`. Scope priority is modal > screen > list > global, and exactly one handler runs.
+- Screens call `useKeyScope(scope)` and `useKeyAction(id, handler)`.
+- Matching uses `e.code`, so Option+letter on macOS works.
+- The cheat sheet, the F-key bar (`LiveKeybar`) and the palette hints are generated from the registry. A unit test checks that every key named in the Help Center is a real binding (`tests/unit/keymap.test.ts`).
+- The profile comes from the store setting `shortcutPreset` (`mediflow` | `marg`, shown to users as "Classic"). It is per store, not per user.
 
-### 2.2 Bugs and mismatches found
+**Bound today** (both profiles unless noted). The user-facing list is `USER_MANUAL.md` §17.
 
-| # | Problem | Evidence | Fix |
-|---|---|---|---|
-| **B1** | F9 opens **Promise Order**, but the cheat sheet says "Substitute molecule / salt finder". The `onOpenSubstitutes` handler is defined but **never bound to a key**. | `usePosShortcuts.ts` (`case "F9"` → `onOpenPromiseModal`); `RetailPosTerminal.tsx:222` vs `:238`; `ShortcutsModal.tsx:26` | Bind substitutes (§6). Fix the sheet. |
-| **B2** | Alt+L goes to `/dashboard/crm/customers`, **which doesn't exist** (there is no `crm` folder; customers live under `/dashboard/customers`). | `ShellContext.tsx:275` | Point it at ledgers (§6). |
-| **B3** | **F12 does nothing on POS.** The shell listener and the POS listener both toggle `calculatorOpen` on the same keypress, so they cancel out. | `ShellContext.tsx:240` + `usePosShortcuts.ts` (`case "F12"`), both on `window`, neither stops propagation | One dispatcher (K1). Quick fix: drop F12 from `usePosShortcuts`. |
-| **B4** | On the Register page, Alt+P means "print X-report", but the global Alt+P also navigates to New Purchase, and both fire. | `RegisterClient.tsx:151` vs `ShellContext.tsx:258` | Scoped dispatcher: screen scope wins over global. |
-| **B5** | **The in-app Help gives wrong keys:** "F8 to park, Alt+P to recall" (actually F6 / F7, and Alt+P = purchase); "F4 or Ctrl+Enter" for payment (F4 = register, F8 = payment); "Alt+H" sales history and "Alt+S" (neither exists on POS). | `help/catalog.ts:52,66–72` | Generate help text from the keymap registry (K1). |
-| **B6** | Three separate hand-written key lists (cheat sheet, help catalog, tooltips) have drifted from the code. | `ShortcutsModal.tsx`, `help/catalog.ts`, `GlobalTooltipLayer.tsx` | One registry → all three (K1). |
-| **B7** | 25 files each add their own `window` keydown listener, with no scope or priority, so conflicts (B3, B4) are inevitable. | `grep keydown src` → 25 files | K1. |
-| **B8** | Alt+letter is matched on `e.key`. On macOS, Option+P gives `π`, so the Alt shortcuts fail for Mac owners. | `ShellContext.tsx:248` (`e.key.toLowerCase()`) | Match on `e.code` (`KeyP`). |
-| **B9** | The cheat sheet's first group is titled **"Marg ERP Counter Billing"**: a competitor's trademark in our UI. | `ShortcutsModal.tsx:16` | Rename to "Counter billing (classic keys)". |
+| Scope | Keys |
+|---|---|
+| Global | Alt+N/A/F2 bill · Alt+P purchase · Alt+M sales list · Alt+I/Ctrl+I items · Alt+L/Ctrl+L ledgers · Alt+V vouchers · Alt+O outstanding · Alt+Q PDC · Alt+U receipts · Ctrl+F11 printers · Ctrl/⌘+K palette (Classic also Ctrl+J) · Ctrl/⌘+J AI (Classic Ctrl+Shift+J) · ?/Ctrl+F1/Alt+F1 sheet · F12/Alt+F12 calculator · Ctrl+Shift+S store (Classic also F1) · Ctrl+B sidebar · Ctrl+S refresh |
+| POS | F3/Insert// search · F2 new (Classic: park + new) · F5 customer · F6/F7 park/recall · F8 payment (U = UPI QR) · F9/Ctrl+Home promise · F10 save (Classic: tax breakup) · Alt+T tax breakup · End/Ctrl+Enter save (Classic + Ctrl+W) · F4 register (Classic Shift+F4 only) · Alt+Backspace/Ctrl+Z undo · F7 in search results = substitutes · `*` in results = promise |
+| Lists / reports | F2 date range · Alt+P/Ctrl+Y export (or print) · F10 filter |
+| Purchase entry | F2 add line · Enter next field (last field adds a line) · Ctrl+O import bill · End/Ctrl+Enter post (Classic + Ctrl+W) |
+| Sales list | ↑↓ rows · Enter open · F10 reprint |
+| Item master | F2 new · F4 batches · Insert new stock count |
+| Register / vouchers / bill | F4/F8/Alt+P register · F4–F7 voucher types · Alt+C cancel · Alt+R return · Alt+S save return |
 
----
+### 2.2 Bugs from the 25 Nov audit
+
+| # | Status |
+|---|---|
+| B1 F9 vs substitutes | Fixed. F9 = promise order (sheet now says so); substitutes = F7 in search results |
+| B2 Alt+L 404 | Fixed earlier (ledgers). Alt+M was also wrong: it opened the cash register and now opens the sales list |
+| B3 F12 double toggle | Fixed (one dispatcher) |
+| B4 Register Alt+P also opened New Purchase | Fixed (register scope shadows global) |
+| B5 Help text wrong keys | Fixed, and guarded by a unit test |
+| B6 Three drifting key lists | Fixed (cheat sheet, keybar and palette are generated) |
+| B7 25 window listeners | Shortcut listeners migrated. Element-level arrow/Enter handlers and per-dialog Esc remain local by design |
+| B8 `e.key` matching | Fixed (`e.code`) |
+| B9 Competitor name in UI | Fixed ("Classic keys") |
+
+**Removed.** The Ctrl+U binding (it opened the store switcher) and the dead Alt+F10 "bill profit" binding are gone. Cart lines carry no purchase cost, so profit can't be shown yet.
+
+**Still open (needs the feature first).**
+- Billing: F9 old dealing, Alt+L/Alt+D last deal, Shift+~ item cost, Alt+F10 profit, Ctrl+Tab/Alt+Enter batch detail, F4 bill discount, F5/F3 line rate and discount, repeat bill, item sets, return line on the same bill, Ctrl+R rate mode.
+- Users: Ctrl+U PIN switch, lock screen.
+- Accounting: voucher F11 narration, ledger F6/F8.
+- Lists: `+` barcode label, Space/+/−/*// selection.
+- Desktop shell (§4.2).
 
 ## 3. The complete Marg shortcut map vs MediFlow
 

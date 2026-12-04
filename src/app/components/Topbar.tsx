@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   HelpCircle,
@@ -122,7 +121,6 @@ function formatBreadcrumbSegment(segment: string): string {
 
 export function Topbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const {
     toggleMobile,
     setCommandOpen,
@@ -134,20 +132,7 @@ export function Topbar() {
   const isWarehouse = currentStore?.kind === "warehouse";
   const isPosTerminal = pathname === "/dashboard/sales/pos";
 
-  // Global F2 shortcut for new POS bill (disabled when already on POS so POS Clear/New Bill handles F2)
-  useEffect(() => {
-    if (isPosTerminal) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "F2") {
-        e.preventDefault();
-        if (!isWarehouse) {
-          router.push("/dashboard/sales/pos");
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router, isWarehouse, isPosTerminal]);
+  // F2 → POS is the global action "global.pos" (src/lib/keyboard/registry.ts).
 
   const segments = pathname.split("/").filter(Boolean);
   const crumbs = segments.map((seg, i) => ({

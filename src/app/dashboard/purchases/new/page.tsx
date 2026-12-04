@@ -34,6 +34,8 @@ import {
 import type { PendingSupplierMeta } from "@/lib/pending-supplier";
 import { QuickRegisterSupplierModal } from "@/app/components/QuickRegisterSupplierModal";
 import { ImportDistributorBillModal } from "./ImportDistributorBillModal";
+import { useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
+import { LiveKeybar } from "@/app/components/LiveKeybar";
 
 function getIstTodayStr(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
@@ -236,6 +238,42 @@ function NewPurchaseForm() {
     ]);
   };
 
+  // ── Keyboard (scope "grn" in src/lib/keyboard/registry.ts) ──
+  const formRef = useRef<HTMLFormElement>(null);
+  const linesRef = useRef<HTMLTableSectionElement>(null);
+  const focusLastLine = () => {
+    // Wait for the new row to render, then put the cursor in its first field.
+    requestAnimationFrame(() => {
+      const rows = linesRef.current?.querySelectorAll("tr");
+      rows?.[rows.length - 1]?.querySelector<HTMLElement>("input, select")?.focus();
+    });
+  };
+  const addLineAndFocus = () => {
+    handleAddItem();
+    focusLastLine();
+  };
+  useKeyScope("grn");
+  useKeyScope("modal", isImportModalOpen || showQuickRegisterSupplier || showManualAddSupplier);
+  useKeyAction("grn.addLine", addLineAndFocus);
+  useKeyAction("grn.import", () => setIsImportModalOpen(true));
+  useKeyAction("grn.save", () => {
+    if (!isPending && items.length > 0) formRef.current?.requestSubmit();
+  });
+  /** Enter in a line field moves to the next field (never submits the GRN); Enter on the last field adds a line. */
+  const handleLinesKeyDown = (e: React.KeyboardEvent<HTMLTableSectionElement>) => {
+    if (e.key !== "Enter" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const target = e.target as HTMLElement;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
+    const fields = Array.from(
+      linesRef.current?.querySelectorAll<HTMLElement>("input:not([type=hidden]):not([disabled]), select:not([disabled])") ?? [],
+    );
+    const i = fields.indexOf(target);
+    if (i === -1) return;
+    e.preventDefault();
+    if (i < fields.length - 1) fields[i + 1].focus();
+    else addLineAndFocus();
+  };
+
   const updateItem = <K extends keyof PurchaseItemInput>(index: number, field: K, value: PurchaseItemInput[K]) => {
     const newItems = [...items];
     newItems[index][field] = value;
@@ -334,7 +372,7 @@ function NewPurchaseForm() {
         </div>
       )}
 
-      <form action={formAction} className="space-y-6">
+      <form ref={formRef} action={formAction} className="space-y-6">
         {hasRestoredDraft && !poId && (
           <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-4 py-2.5 text-xs text-brand-900 flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -516,11 +554,11 @@ function NewPurchaseForm() {
                   <th className="w-10"></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={linesRef} onKeyDown={handleLinesKeyDown}>
                 {items.length === 0 ? (
                   <tr>
                     <td colSpan={13} className="text-center py-8 text-ink-400">
-                      No line items yet. Click &ldquo;Add Row&rdquo; to start recording received batches.
+                      No line items yet. Click &ldquo;Add Row&rdquo; (or press F2) to start recording received batches.
                     </td>
                   </tr>
                 ) : (
@@ -779,6 +817,7 @@ function NewPurchaseForm() {
             </button>
           </div>
         </div>
+        <LiveKeybar />
       </form>
 
       <ImportDistributorBillModal

@@ -4,6 +4,7 @@ import { useState, useEffect, useTransition, useCallback } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Search, X, Loader2 } from "lucide-react";
 import clsx from "clsx";
+import { useListKeys } from "@/lib/keyboard/useListKeys";
 
 interface SearchInputProps {
   defaultValue?: string;
@@ -65,6 +66,9 @@ export function SearchInput({
 
     return () => clearTimeout(timer);
   }, [query, urlParam, debounceMs, applySearch]);
+
+  // F10 on any list page focuses this search box (shared "list" keys).
+  useListKeys({});
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {

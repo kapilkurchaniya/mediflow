@@ -1,5 +1,5 @@
 import { db, schema } from "@/server/db";
-import { eq, and, desc, gte, lte } from "drizzle-orm";
+import { eq, and, desc, gte, lte, lt, or } from "drizzle-orm";
 import { getAuthCtx, can } from "@/server/rbac";
 import { format } from "date-fns";
 import { escapeCsvCell } from "@/lib/csv";
@@ -59,13 +59,26 @@ export async function GET(request: Request) {
       async start(controller) {
         try {
           controller.enqueue(encoder.encode(`${headerLine}\n`));
-          let offset = 0;
+          let exportedCount = 0;
+          let cursorInvoiceDate: string | null = null;
+          let cursorId: string | null = null;
 
-          while (offset < MAX_EXPORT_ROWS) {
-            const batchLimit = Math.min(CHUNK_SIZE, MAX_EXPORT_ROWS - offset);
+          while (exportedCount < MAX_EXPORT_ROWS) {
+            const batchLimit = Math.min(CHUNK_SIZE, MAX_EXPORT_ROWS - exportedCount);
+            const chunkConditions = [...conditions];
+            if (cursorInvoiceDate && cursorId) {
+              chunkConditions.push(
+                or(
+                  lt(schema.purchases.invoiceDate, cursorInvoiceDate),
+                  and(eq(schema.purchases.invoiceDate, cursorInvoiceDate), lt(schema.purchases.id, cursorId)),
+                )!,
+              );
+            }
+
             const purchases = await db
               .select({
                 purchase: {
+                  id: schema.purchases.id,
                   purchaseNo: schema.purchases.purchaseNo,
                   supplierInvoiceNo: schema.purchases.supplierInvoiceNo,
                   invoiceDate: schema.purchases.invoiceDate,
@@ -85,10 +98,9 @@ export async function GET(request: Request) {
               })
               .from(schema.purchases)
               .innerJoin(schema.suppliers, eq(schema.purchases.supplierId, schema.suppliers.id))
-              .where(and(...conditions))
-              .orderBy(desc(schema.purchases.invoiceDate))
-              .limit(batchLimit)
-              .offset(offset);
+              .where(and(...chunkConditions))
+              .orderBy(desc(schema.purchases.invoiceDate), desc(schema.purchases.id))
+              .limit(batchLimit);
 
             if (purchases.length === 0) break;
 
@@ -116,7 +128,10 @@ export async function GET(request: Request) {
 
             controller.enqueue(encoder.encode(`${chunkLines.join("\n")}\n`));
             if (purchases.length < batchLimit) break;
-            offset += purchases.length;
+            const lastPurchase = purchases[purchases.length - 1].purchase;
+            cursorInvoiceDate = lastPurchase.invoiceDate;
+            cursorId = lastPurchase.id;
+            exportedCount += purchases.length;
           }
 
           controller.close();

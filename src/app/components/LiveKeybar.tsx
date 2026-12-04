@@ -1,64 +1,41 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { getBindingsForScope, type ShortcutProfile, type ShortcutScope } from "@/lib/keyboard/keymap-registry";
+import React from "react";
+import { useKeyboard } from "@/lib/keyboard/KeyboardProvider";
+import { KEY_ACTIONS, MODAL_SCOPES, SCOPE_RANK } from "@/lib/keyboard/registry";
 
-export function LiveKeybar({
-  scope,
-  profile = "mediflow",
-}: {
-  scope: ShortcutScope;
-  profile?: ShortcutProfile;
-}) {
-  const [altHeld, setAltHeld] = useState(false);
-  const items = getBindingsForScope(scope, profile);
+/**
+ * F-key bar for the current screen. Shows the `hint` actions of the highest-ranked screen scope
+ * that is mounted, in the store's keyboard profile. Generated from the registry, so it always
+ * matches what the keys do.
+ */
+export function LiveKeybar() {
+  const { activeScopes, profile, labelsFor } = useKeyboard();
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Alt" && !timer) {
-        timer = setTimeout(() => setAltHeld(true), 600);
-      }
-    }
-    function onKeyUp(e: KeyboardEvent) {
-      if (e.key === "Alt") {
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-        setAltHeld(false);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      if (timer) clearTimeout(timer);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, []);
+  const screen = [...activeScopes]
+    .filter((s) => s.scope !== "global" && !MODAL_SCOPES.has(s.scope))
+    .sort((a, b) => SCOPE_RANK[b.scope] - SCOPE_RANK[a.scope] || b.order - a.order)[0]?.scope;
 
+  const items = screen
+    ? KEY_ACTIONS.filter((a) => a.scope === screen && a.hint && !a.displayOnly && a.keys[profile].length > 0)
+    : [];
   if (items.length === 0) return null;
 
   return (
     <div className="hidden lg:flex flex-wrap items-center gap-3 px-4 py-2 rounded-xl bg-ink-900 text-ink-100 text-[11px] font-mono shadow-xs">
       <span className="text-brand-300 font-bold uppercase tracking-wider">
-        {profile === "marg" ? "Marg Classic" : "MediFlow Keys"}
+        {profile === "marg" ? "Classic keys" : "MediFlow keys"}
       </span>
-      {altHeld && (
-        <span className="px-1.5 py-0.5 rounded bg-amber-400 text-ink-950 font-bold animate-pulse">
-          KeyTips Active (Alt+K / Alt+L / Alt+P)
-        </span>
-      )}
       <span className="text-ink-600">|</span>
       {items.map((item) => (
         <span key={item.id} className="inline-flex items-center gap-1.5">
           <kbd className="px-1.5 py-0.5 rounded bg-ink-800 border border-ink-700 text-white font-semibold">
-            {item.keyLabel}
+            {labelsFor(item).join(" / ")}
           </kbd>
           <span className="text-ink-300">{item.label}</span>
         </span>
       ))}
+      <span className="text-ink-500 ml-auto">? all keys</span>
     </div>
   );
 }

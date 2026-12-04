@@ -13,7 +13,8 @@ import { usePosCart } from "../_state/usePosCart";
 import { usePosShortcuts } from "../_state/usePosShortcuts";
 import { LiveKeybar } from "@/app/components/LiveKeybar";
 import { usePosBarcodeBridge } from "../_hooks/usePosBarcodeBridge";
-import { useShell } from "@/app/components/ShellContext";
+import { getShortcutProfile, useShell } from "@/app/components/ShellContext";
+import { TaxBreakupModal } from "./TaxBreakupModal";
 import { PosHeader } from "./PosHeader";
 import { SearchBar } from "./SearchBar";
 import { CartTable } from "./CartTable";
@@ -30,7 +31,7 @@ export function RetailPosTerminal() {
   const rxId = searchParams.get("rxId");
   const loadedRxIdRef = useRef<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { toggleCalculator, setShortcutsOpen, calculatorOpen, shortcutsOpen, currentStore, setStoreSwitcherOpen, collapsed, toggleCollapsed, userId, tenantId } = useShell();
+  const { currentStore, setStoreSwitcherOpen, collapsed, toggleCollapsed, userId, tenantId } = useShell();
   const cartIdentity = useMemo(() => ({ tenantId, storeId: currentStore?.id, userId }), [tenantId, currentStore?.id, userId]);
   const { state, dispatch, totals, loyaltyDiscountPaise, rxWarning, controlledItems, playSound } = usePosCart(cartIdentity);
 
@@ -44,7 +45,7 @@ export function RetailPosTerminal() {
       };
     } | null
   )?.settings;
-  const shortcutProfile = storeSettings?.shortcutPreset ?? "mediflow";
+  const shortcutProfile = getShortcutProfile(currentStore);
   const negativeStockPolicy = storeSettings?.negativeStockPolicy ?? "block";
 
   const posDs = usePosDataSource({ storeId: currentStore?.id, cashierId: userId });
@@ -60,6 +61,7 @@ export function RetailPosTerminal() {
   const [offlineReceiptBill, setOfflineReceiptBill] = useState<OfflinePendingSale | null>(null);
   const [substituteGeneric, setSubstituteGeneric] = useState<string | null>(null);
   const [promiseMedicine, setPromiseMedicine] = useState<{ id: string; name: string } | null>(null);
+  const [isTaxBreakupOpen, setIsTaxBreakupOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [complianceForceOpen, setComplianceForceOpen] = useState(false);
@@ -141,6 +143,22 @@ export function RetailPosTerminal() {
     return () => window.removeEventListener("mediflow:store-switch", onStoreSwitch);
   }, [dispatch, refreshMeta]);
 
+  // Auto-sync offline queue and refresh counter metadata on reconnect or tab focus
+  useEffect(() => {
+    const onReconnectOrFocus = () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (document.visibilityState === "hidden") return;
+      void posDs.triggerSyncNow();
+      void refreshMeta();
+    };
+    window.addEventListener("online", onReconnectOrFocus);
+    document.addEventListener("visibilitychange", onReconnectOrFocus);
+    return () => {
+      window.removeEventListener("online", onReconnectOrFocus);
+      document.removeEventListener("visibilitychange", onReconnectOrFocus);
+    };
+  }, [posDs, refreshMeta]);
+
   useEffect(() => {
     if (!rxId || !currentStore?.id || loadedRxIdRef.current === rxId) return;
     loadedRxIdRef.current = rxId;
@@ -166,7 +184,10 @@ export function RetailPosTerminal() {
             },
           });
         } else if (prescription.patientPhone) {
-          const matchedCustomers = await ds.getCustomers(prescription.patientPhone).catch(() => []);
+          const matchedCustomers = await ds.getCustomers(prescription.patientPhone).catch((err) => {
+            console.warn("[POS Rx Prefill] Customer lookup failed:", err);
+            return [];
+          });
           const exactCust =
             matchedCustomers.find((c) => c.phone === prescription.patientPhone) ?? matchedCustomers[0];
           if (exactCust && active) {
@@ -200,7 +221,10 @@ export function RetailPosTerminal() {
         const missingItems: string[] = [];
 
         for (const item of items) {
-          const results = await ds.searchItems(item.medicineName).catch(() => []);
+          const results = await ds.searchItems(item.medicineName).catch((err) => {
+            console.warn(`[POS Rx Prefill] Item search failed for ${item.medicineName}:`, err);
+            return [];
+          });
           const exactById = item.medicineId
             ? results.find((r) => r.medicine.id === item.medicineId && r.batches.length > 0)
             : undefined;
@@ -365,11 +389,14 @@ export function RetailPosTerminal() {
 
   usePosShortcuts({
     onFocusSearch: () => searchInputRef.current?.focus(),
-    onResetSale: handleSafeResetSale,
-    onOpenSubstitutes: () => {
-      const item = state.cart.find((c) => c.genericName);
-      if (item?.genericName) setSubstituteGeneric(item.genericName);
-    },
+    // Marg Classic F2 keeps the current bill: park it first (parking clears the cart), then bill afresh.
+    onResetSale:
+      shortcutProfile === "marg"
+        ? () => {
+            if (state.cart.length > 0) setIsParkOpen(true);
+            else handleSafeResetSale();
+          }
+        : handleSafeResetSale,
     onOpenRegister: () => router.push("/dashboard/sales/register"),
     onHoldBill: () => { if (state.cart.length > 0) setIsParkOpen(true); },
     onListHeldBills: () => setIsHeldListOpen(true),
@@ -384,8 +411,7 @@ export function RetailPosTerminal() {
     },
     onOpenPromiseModal: () => setPromiseMedicine({ id: "", name: "" }),
     onCompleteSale: () => handleCompleteSale(isPaymentOpen ? "split" : state.paymentMethod),
-    onOpenCalculator: () => toggleCalculator(),
-    onOpenShortcutsCheatSheet: () => setShortcutsOpen(true),
+    onOpenTaxBreakup: () => setIsTaxBreakupOpen(true),
     onUndoCart: () => dispatch({ type: "UNDO_REMOVE_LINE" }),
     onFocusCustomer: () => {
       const el = document.querySelector<HTMLInputElement>('input[placeholder*="customer" i], input[aria-label*="customer" i]');
@@ -393,11 +419,10 @@ export function RetailPosTerminal() {
     },
     onEscape: () => {
       setIsPaymentOpen(false); setIsParkOpen(false); setIsHeldListOpen(false);
-      setSubstituteGeneric(null); setPromiseMedicine(null);
+      setSubstituteGeneric(null); setPromiseMedicine(null); setIsTaxBreakupOpen(false);
     },
-    isModalOpen: isPaymentOpen || isParkOpen || isHeldListOpen || shortcutsOpen || calculatorOpen || Boolean(substituteGeneric) || Boolean(promiseMedicine),
-    allowCompleteSaleInModal: isPaymentOpen && !isParkOpen && !isHeldListOpen && !shortcutsOpen && !calculatorOpen && !substituteGeneric && !promiseMedicine,
-    profile: shortcutProfile,
+    isPaymentOpen,
+    isModalOpen: isParkOpen || isHeldListOpen || Boolean(substituteGeneric) || Boolean(promiseMedicine) || isTaxBreakupOpen,
   });
 
   usePosBarcodeBridge({
@@ -481,7 +506,7 @@ export function RetailPosTerminal() {
           onFocusSearch={() => searchInputRef.current?.focus()}
         />
 
-        <LiveKeybar scope="pos" profile={shortcutProfile} />
+        <LiveKeybar />
       </div>
 
       <div className="w-full lg:w-80 flex flex-col space-y-3 shrink-0 lg:h-full lg:min-h-0">
@@ -557,6 +582,13 @@ export function RetailPosTerminal() {
         onCloseHeld={() => { setIsParkOpen(false); setIsHeldListOpen(false); }}
         onCloseSubstitute={() => setSubstituteGeneric(null)}
         onClosePromise={() => setPromiseMedicine(null)}
+      />
+
+      <TaxBreakupModal
+        isOpen={isTaxBreakupOpen}
+        totals={totals}
+        lineRatesBp={state.cart.map((l) => l.gstRateBp)}
+        onClose={() => setIsTaxBreakupOpen(false)}
       />
 
       <PendingBillsDrawer

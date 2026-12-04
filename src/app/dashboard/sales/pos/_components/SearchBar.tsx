@@ -183,6 +183,15 @@ export function SearchBar({
             : `No in-stock medicine found matching "${query.trim()}".`
         );
       }
+    } else if (e.key === "F7" && results.length > 0) {
+      // Substitutes (same salt) for the highlighted result, or the first result with a salt.
+      // preventDefault stops the POS-level F7 (recall parked bills) from also firing.
+      const highlighted = flatSelectable[highlightedIndex]?.medicine;
+      const gen = highlighted?.genericName || results.find((r) => r.medicine.genericName)?.medicine.genericName;
+      if (gen) {
+        e.preventDefault();
+        onOpenSubstitutes(gen);
+      }
     } else if (e.key === "*") {
       const oosMatch = results.find((r) => r.batches.length === 0) ?? results[0];
       if (oosMatch) {

@@ -294,4 +294,34 @@ test.describe("POS Counter E2E Smoke & Hardening Tests", () => {
     expect(f10Movements[0].balanceAfter).toBe(expectedQty);
     expect(f10Movements[0].type).toBe("sale");
   });
+  test("keyboard dispatcher: F12 opens the calculator exactly once (also over the payment window) and Alt+P navigates from the dashboard", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard/sales/pos");
+    const searchInput = page.getByPlaceholder(/search medicine/i);
+    await expect(searchInput).toBeVisible({ timeout: 10000 });
+    const calculator = page.getByRole("dialog", { name: "Counter Calculator" });
+
+    // F12 on POS used to toggle twice (shell + POS listeners) when a POS dialog was open.
+    await searchInput.focus();
+    await expect(async () => {
+      await page.keyboard.press("F12");
+      await expect(calculator).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+    await page.keyboard.press("Escape");
+    await expect(calculator).not.toBeVisible();
+
+    await page.keyboard.press("F8");
+    await expect(page.getByRole("heading", { name: /Payment & Settlement/i })).toBeVisible({ timeout: 10000 });
+    await page.keyboard.press("F12");
+    await expect(calculator).toBeVisible({ timeout: 5000 });
+    await page.keyboard.press("Escape");
+
+    // Global Alt+P (no screen scope claims it on the dashboard) opens New purchase.
+    await page.goto("/dashboard");
+    await expect(async () => {
+      await page.keyboard.press("Alt+KeyP");
+      await page.waitForURL("**/dashboard/purchases/new", { timeout: 3000 });
+    }).toPass({ timeout: 15000 });
+  });
 });

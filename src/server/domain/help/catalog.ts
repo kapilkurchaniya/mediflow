@@ -76,7 +76,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       {
         title: "5. Hold, Split Tender, UPI QR & Finalize Bill",
         content:
-          "Press F6 to Hold a bill, F7 to recall Parked bills, F8 for Split Tender / Credit (press 'U' in the payment modal to display a Dynamic UPI QR for the exact payable amount), or F10 / Ctrl+Enter (End / Ctrl+W in Marg Classic) to Finalize & Print in Thermal 80mm, 58mm, A5, or A4 across 6 Indian bill languages, or share via WhatsApp Desktop.",
+          "Press F6 to Hold a bill, F7 to recall Parked bills, F8 for Split Tender / Credit (press 'U' in the payment modal to display a Dynamic UPI QR for the exact payable amount), or F10 / Ctrl+Enter to Finalize & Print (in the Classic key profile, F10 shows the GST breakup instead and End / Ctrl+W / Ctrl+Enter finalize) in Thermal 80mm, 58mm, A5, or A4 across 6 Indian bill languages, or share via WhatsApp Desktop.",
         shortcutKey: "F10 / F8",
       },
     ],

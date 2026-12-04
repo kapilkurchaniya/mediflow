@@ -142,7 +142,12 @@ export function CustomerPicker({
           });
         }
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.warn("[CustomerPicker] Failed to fetch pending due:", err);
+          setPendingDue(null);
+        }
+      });
     return () => {
       cancelled = true;
     };

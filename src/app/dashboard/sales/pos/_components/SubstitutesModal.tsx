@@ -53,7 +53,7 @@ export function SubstitutesModal({
         <div className="flex items-center justify-between border-b border-ink-100 pb-3">
           <div>
             <h3 className="font-bold text-base text-ink-900 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-brand-600" /> Substitute Medicine Finder (F3)
+              <Sparkles className="w-5 h-5 text-brand-600" /> Substitute Medicine Finder (F7)
             </h3>
             <p className="text-xs text-ink-500 font-mono mt-0.5">
               Generic salt: <span className="font-semibold text-brand-700">{genericName}</span>

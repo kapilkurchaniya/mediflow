@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useShell } from "./ShellContext";
+import { useKeyboard } from "@/lib/keyboard/KeyboardProvider";
 import { visiblePaletteItems } from "./nav";
 import clsx from "clsx";
 
@@ -37,6 +38,7 @@ export function CommandPalette() {
     permissions,
     currentStore,
   } = useShell();
+  const { labelsFor } = useKeyboard();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -73,7 +75,7 @@ export function CommandPalette() {
         label: "Toggle sidebar collapse",
         description: "Expand or minimize navigation rail",
         icon: SidebarIcon,
-        shortcut: "Ctrl B",
+        shortcut: labelsFor("global.sidebar")[0],
         action: () => {
           setCommandOpen(false);
           toggleCollapsed();
@@ -85,7 +87,7 @@ export function CommandPalette() {
         label: "Open Counter Calculator",
         description: "Fast in-counter math & percentages (calc)",
         icon: Calculator,
-        shortcut: "F12",
+        shortcut: labelsFor("global.calculator")[0],
         action: () => {
           setCommandOpen(false);
           setCalculatorOpen(true);
@@ -97,7 +99,7 @@ export function CommandPalette() {
         label: "Keyboard shortcuts cheat sheet",
         description: "Display all POS and navigation hotkeys",
         icon: Keyboard,
-        shortcut: "?",
+        shortcut: labelsFor("global.shortcuts")[0],
         action: () => {
           setCommandOpen(false);
           setShortcutsOpen(true);
@@ -122,7 +124,7 @@ export function CommandPalette() {
               label: "Ask MediFlow AI Assistant",
               description: "Live database queries & drug interactions",
               icon: Sparkles,
-              shortcut: "Ctrl J",
+              shortcut: labelsFor("global.ai")[0],
               action: () => {
                 setCommandOpen(false);
                 window.dispatchEvent(new CustomEvent("mediflow:open-ai"));
@@ -139,6 +141,7 @@ export function CommandPalette() {
       permissions,
       currentStore?.kind,
       navigateTo,
+      labelsFor,
     ],
   );
 

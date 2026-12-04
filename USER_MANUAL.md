@@ -1045,71 +1045,102 @@ It answers from your live data. If it hasn't been set up with an AI key, it will
 
 ## 17. Keyboard shortcuts
 
-| Where | Keys | What they do | macOS Equivalent |
-|---|---|---|---|
-| Anywhere | **Ctrl/⌘ + K** | Search or jump to any page | `Cmd + K` |
-| Anywhere | **Ctrl + Shift + S** | Switch branch or warehouse | `Cmd + Shift + S` |
-| Anywhere | **Ctrl + B** | Collapse / expand the left menu | `Cmd + B` / `Ctrl + B` |
-| Anywhere | **?** or **Ctrl + F1** | Show Marg ERP & system shortcuts cheat sheet | `?` or `Cmd + ?` |
-| Anywhere | **Ctrl + J** | Open / close the AI assistant | `Cmd + J` |
-| Anywhere | **F12** / **Alt + F12** | Open floating counter calculator | `F12` or `Option + F12` |
-| Anywhere | **Alt + N** | Navigate to POS Billing Counter | `Option + N` |
-| Anywhere | **Alt + P** | Navigate to New Purchase GRN Bill | `Option + P` |
-| Anywhere | **Alt + M** | Navigate to Sales Register (Modify Bill) | `Option + M` |
-| Anywhere | **Alt + I** | Navigate to Inventory & Batch Stock Lookup | `Option + I` |
-| Anywhere | **Alt + L** | Navigate to Customer Ledgers & Khata | `Option + L` |
-| Anywhere | **Esc** | Close active dialog, modal, or cancel search | `Esc` |
-| Billing | **F2** | Start a new bill / clear current bill | `F2` (or `Fn + F2`) |
-| Billing | **Insert** / **F3** / **/** | Jump to medicine search box to add items | `Insert`, `F3`, or `/` |
-| Billing | **↑ / ↓** (in search) | Navigate autocomplete batches | `↑ / ↓` |
-| Billing | **Enter** (in search) | Add selected medicine/batch to cart | `Enter` |
-| Billing | **↓** (from empty search) | Enter cart table and focus active line item | `↓` |
-| Billing | **↑ / ↓** (in cart) | Navigate between cart line items (Roving cursor) | `↑ / ↓` |
-| Billing | **+** / **-** | Increment / decrement active quantity (pack/loose) | `+` / `-` |
-| Billing | **Delete** (on cart row) | Delete the selected medicine line from bill | `Delete` (on focused row) |
-| Billing | **Tab** / **Enter** | Advance to next field (Pack &rarr; Loose &rarr; Search) | `Tab` / `Enter` |
-| Billing | **F4** | Quick-add a new customer | `F4` (or `Fn + F4`) |
-| Billing | **F6** | Park (hold) the active bill | `F6` (or `Fn + F6`) |
-| Billing | **F7** | Recall (resume) parked bills list | `F7` (or `Fn + F7`) |
-| Billing | **F8** | Open split-tender payment & customer credit panel | `F8` (or `Fn + F8`) |
-| Billing | **F9** | Substitute medicine / chemical salt lookup | `F9` (or `Fn + F9`) |
-| Billing | **End** / **F10** | Complete bill and print receipt (Classic Marg key) | `End` or `Cmd + Enter` / `F10` |
-| Billing | Barcode scanner | High-speed scan to add pack to bill automatically | Automatic |
-| Invoice page | **Alt + C** | Cancel bill (same-day void) | `Option + C` |
-| Invoice page | **Alt + R** | Return items & issue GST Credit Note | `Option + R` |
-| Return form | **Alt + S** / **Ctrl + Enter** | Issue and save GST Credit Note | `Option + S` / `Cmd + Enter` |
-| Register screen | **F4** | Open register shift modal | `F4` (or `Fn + F4`) |
-| Register screen | **F8** | Close register shift & tally modal | `F8` (or `Fn + F8`) |
-| Register screen | **Alt + P** / **Ctrl + P** | Print mid-shift X-Report snapshot | `Option + P` / `Cmd + P` |
-| Tally counter | **Enter** | Move to next currency denomination input | `Enter` |
+Press **?** (or **Ctrl + F1**) on any screen to see every key, with the keys for the screen you are on listed first. The dark key bar under the POS cart, purchase entry and vouchers shows the main keys for that screen.
 
-### 17.1 Marg ERP Migration Guide: Shortcut Cross-Reference
+**Two key profiles.** Each store picks one in **Settings › Control Room › Shortcut preset**:
+- **MediFlow** (default): modern keys such as Ctrl + K and Ctrl + Enter.
+- **Classic**: for staff coming from Marg ERP. F10 shows the tax, F2 parks the bill instead of clearing it, Ctrl + W saves, Ctrl + J opens search, F1 switches store.
 
-If your pharmacy staff is accustomed to Marg ERP 9+ or Marg Books, here is how the primary keyboard workflows map to MediFlow:
+Rows below apply to both profiles unless the profile is named.
 
-| Workflow / Action | Marg ERP Key | MediFlow Key | MediFlow Advantage |
-|---|---|---|---|
-| **New Sale Bill** | `Alt + N` / `F2` | **`F2`** / **`Alt + N`** | Clears counter and focuses search box instantly |
-| **Search Medicine / Add Row** | `Insert` / Item search | **`Insert`** / **`F3`** / **`/`** | Instant search across brand, generic molecule, and barcode |
-| **Delete Cart Row** | `Delete` | **`Delete`** | Deletes highlighted row; normal text editing inside inputs |
-| **Adjust Quantity** | `+` / `-` | **`+` / `-`** | Dynamically increments pack or loose units |
-| **Batch Selection** | `Ctrl + Tab` / `Enter` | **`↑ / ↓` + `Enter`** | **Auto-FEFO**: automatically selects earliest expiring batch |
-| **Substitute / Molecule Finder** | `F7` (Books) / `F9` | **`F9`** | Compares active molecule, available stock, and price difference |
-| **Quick Customer Creation** | `F2` on ledger | **`F4`** | Adds patient in 3 seconds without losing entered items |
-| **Hold / Park Active Bill** | Special menu | **`F6`** | Frees counter for next patient; zero stock deduction |
-| **Recall / Resume Parked Bill** | Bill lookup | **`F7`** | Instant resume with live stock shortage and expiry alerts |
-| **Split Tender / Store Credit** | `Tab` / `Ctrl + W` | **`F8`** | Splits across Cash, UPI, Card, and Customer Ledger |
-| **Cancel Bill (Same-Day)** | Void bill menu | **`Alt + C`** | Exact batch stock restoration, reversing JV, and GSTR-1 voiding |
-| **Sale Return / Credit Note** | `*` / Special return | **`Alt + R`** | Full or partial strip/loose returns, automatic expiry quarantine (`hold`), and GSTR-1 Table 9B |
-| **Cash Register / Shift Open** | Cash drawer menu | **`F4`** | Opening cash float with Indian banknote denomination tally |
-| **Close Register (Z-Report)** | Day close | **`F8`** | Reconciles expected cash against counted till with over/short variance |
-| **Mid-Shift Snapshot (X-Report)** | Till summary | **`Alt + P`** | Real-time audit snapshot without closing shift |
-| **Save & Print Receipt** | `End` / `Ctrl + W` / `F10`| **`End`** / **`F10`** | Traditional Marg `End` key prints invoice in 1 press |
-| **Counter Calculator** | `F12` / `Alt + F12` | **`F12`** / **`Alt + F12`** | Integrated safe arithmetic calculator with copy to bill |
-| **Switch Branch / Location** | Company / branch menu | **`Ctrl + Shift + S`** | Instant branch switcher with search across retail branches and warehouses |
-| **Global ERP Navigation** | `Alt + P/M/I/L` | **`Alt + P/M/I/L`** | One-key jump to Purchases, Register, Inventory & Ledgers |
-| **Barcode Scanner** | Fast scan mode | **Automatic** | High-speed hardware buffer (<45ms) auto-adds scanned packs |
-| **Help / Cheat Sheet** | `Ctrl + F1` / `Alt + F1` | **`Ctrl + F1`** / **`?`** | Instant on-screen cheat sheet |
+**On a Mac**, Ctrl + K, Ctrl + B, Ctrl + S, Ctrl + Enter and Ctrl + Shift + S also work as **⌘**. Alt is the **Option (⌥)** key; it works even though Option normally types symbols. Plain F-keys need *System Settings › Keyboard › "Use F1, F2, etc. keys as standard function keys"* (or hold **Fn**). Mac laptops have no End or Insert key: use **⌘ + Enter** to save and **/** or **F3** to search.
+
+### Anywhere
+
+| Keys | What they do |
+|---|---|
+| **Alt + N**, **Alt + A** or **F2** | New sale bill (warehouse: new stock transfer) |
+| **Alt + P** | New purchase (GRN) |
+| **Alt + M** | Sales & invoices (find and modify a bill) |
+| **Alt + I** or **Ctrl + I** | Item master |
+| **Alt + L** or **Ctrl + L** | All ledgers |
+| **Alt + V** | Vouchers (journal, contra, debit / credit notes) |
+| **Alt + O** | Outstanding (receivables) |
+| **Alt + Q** | Post-dated cheques (PDC) |
+| **Alt + U** | Receipts (money received) |
+| **Ctrl + F11** | Printer setup |
+| **Ctrl + K** | Search or jump to any page (Classic: also **Ctrl + J**) |
+| **Ctrl + J** | AI assistant (Classic: **Ctrl + Shift + J**) |
+| **?**, **Ctrl + F1** or **Alt + F1** | Keyboard shortcuts sheet |
+| **F12** or **Alt + F12** | Counter calculator |
+| **Ctrl + Shift + S** | Switch store / branch (Classic: also **F1**) |
+| **Ctrl + B** | Collapse / expand the left menu |
+| **Ctrl + S** | Refresh the data on this screen (does not reload the app) |
+| **Esc** | Close the dialog / go back |
+
+A key only works if your role can open that screen. For example, a cashier pressing Alt + V does nothing.
+
+### Billing (POS)
+
+| Keys | What they do |
+|---|---|
+| **F3**, **Insert** or **/** | Medicine search |
+| **↑ / ↓**, **Enter** (in search) | Pick a result and add the batch |
+| **F7** (in search results) | Substitutes with the same salt |
+| **\*** (in search results) | Promise order for an out-of-stock item |
+| **↓** (from an empty search) | Into the cart; **↑ / ↓** move between lines |
+| **+ / -** | Quantity up / down |
+| **Delete** (on a cart line) | Remove the line |
+| **Enter** (in the cart) | Next field: pack → loose → back to search |
+| **F2** | New bill. MediFlow asks before clearing a bill with lines; **Classic parks the bill** (recall it with F7) and starts a new one |
+| **F5** | Customer |
+| **F6** / **F7** | Park bill / recall parked bills |
+| **F8** | Payment / split tender. In the payment window, **U** shows the UPI QR |
+| **F9** or **Ctrl + Home** | Promise order |
+| **F10** | MediFlow: complete the bill. **Classic: show the tax (GST) breakup, nothing is saved** |
+| **Alt + T** | Tax (GST) breakup |
+| **End** or **Ctrl + Enter** | Complete the bill (Classic: also **Ctrl + W**). End works outside text boxes |
+| **F4** | Cash register (MediFlow). Classic uses **Shift + F4**, keeping F4 free for bill discount |
+| **Alt + Backspace** | Undo the last cart change (**Ctrl + Z** also works outside text boxes) |
+
+### Other screens
+
+| Where | Keys | What they do |
+|---|---|---|
+| Any list or report | **F2** | Jump to the date range |
+| Any list or report | **Alt + P** or **Ctrl + Y** | Export (reports without export: print) |
+| Any list or report | **F10** | Jump to the filter / search box |
+| Sales & invoices | **↑ / ↓**, **Enter** | Move between bills, open one |
+| Sales & invoices | **F10** (on a selected bill) | Reprint |
+| Invoice page | **Alt + C** / **Alt + R** | Cancel bill (same day) / sale return |
+| Return form | **Alt + S** or **Ctrl + Enter** | Save the return |
+| Purchase entry | **F2** | Add a line |
+| Purchase entry | **Enter** (in a line) | Next field; on the last field, adds a line. Enter never posts the purchase by accident |
+| Purchase entry | **Ctrl + O** | Import a distributor bill |
+| Purchase entry | **End** or **Ctrl + Enter** | Post the purchase (Classic: also **Ctrl + W**) |
+| Item master | **F2** / **F4** / **Insert** | New item / batches & stock / new stock count |
+| Vouchers | **F4** / **F5** / **F6** / **F7** | Journal / debit note / credit note / contra |
+| Cash register | **F4** / **F8** | Open shift / close shift |
+| Cash register | **Alt + P** or **Ctrl + P** | Print the X-report |
+
+### 17.1 Coming from Marg ERP
+
+| Marg key | In MediFlow | Note |
+|---|---|---|
+| Alt + N / F2, Alt + A | Same | New bill |
+| Alt + P, Alt + M, Alt + L, Alt + V, Alt + O, Alt + Q, Alt + U | Same | Purchase, modify bill, ledgers, vouchers, outstanding, PDC, receipts |
+| Ctrl + L, Ctrl + I | Same | Ledgers, items |
+| Ctrl + J (switch over) | Ctrl + J in Classic, Ctrl + K in both | A search box instead of a menu |
+| F1 (change company) | F1 in Classic, Ctrl + Shift + S in both | Switch store |
+| End / Ctrl + W | Same in Classic | Save the bill |
+| F10 in the bill (tax detail) | Same in Classic | Shows the GST breakup; never saves |
+| F2 in the bill (another bill) | Parks this bill, opens a new one (Classic) | Nothing is lost; F7 brings it back |
+| F12 / Alt + F12 | Same | Calculator |
+| F4 / F5 / F6 / F7 in vouchers | Same | Journal / debit note / credit note / contra |
+| F2 in reports (date range), Alt + P / Ctrl + Y (print / Excel) | Same | Every list and report |
+| Alt + F1 / Ctrl + F1 | Same | Shortcut sheet |
+
+Marg keys not available yet: F9 old dealing, Alt + L last deal (in the bill), Alt + F10 bill profit, Ctrl + Tab batch detail, F4 bill discount, Ctrl + U user switch, Space / + / - / \* / / selection in reports.
 
 ---
 

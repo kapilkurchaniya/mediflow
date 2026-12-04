@@ -68,6 +68,15 @@ export function ImportDistributorBillModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const handledInitialFileRef = useRef<File | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isParsing) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, isParsing, onClose]);
+
   const processFile = async (fileToProcess: File, isOcr: boolean) => {
     setIsParsing(true);
     setError(null);
@@ -369,8 +378,18 @@ export function ImportDistributorBillModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-card text-card-foreground border border-ink-150 rounded-xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isParsing) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-bill-modal-title"
+        className="bg-white text-ink-900 border border-ink-150 rounded-xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+      >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-ink-150 flex items-center justify-between gap-4 bg-ink-50">
           <div className="flex items-center gap-3">
@@ -378,7 +397,7 @@ export function ImportDistributorBillModal({
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-ink-900 text-base sm:text-lg flex items-center gap-2">
+              <h3 id="import-bill-modal-title" className="font-semibold text-ink-900 text-base sm:text-lg flex items-center gap-2">
                 Import Distributor Bill
                 <span className="text-xs px-2 py-0.5 rounded-full bg-brand-100 text-brand-800 dark:bg-brand-900/60 dark:text-brand-300 font-mono">
                   Pharmarack · Retailio · Marg · OCR

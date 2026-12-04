@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
+import { useListKeys } from "@/lib/keyboard/useListKeys";
 
 export function ExportButton({
   endpoint,
@@ -53,13 +54,20 @@ export function ExportButton({
     }
   };
 
+  // Alt+P / Ctrl+Y (list scope): export, like Marg's print/Excel key in reports.
+  useListKeys({
+    onExport: () => {
+      if (!isExporting) void handleExport();
+    },
+  });
+
   return (
     <button
       type="button"
       onClick={handleExport}
       disabled={isExporting}
       className={`btn ${exportError ? "btn-secondary border-rose-300 text-rose-700" : "btn-secondary"}`}
-      data-tooltip-title="Download CSV Export"
+      data-tooltip-title="Download CSV Export (Alt+P)"
       data-tooltip="Export the currently filtered register to a CSV spreadsheet for Excel or Tally/CA review."
     >
       {isExporting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Download className="h-4 w-4 mr-1" />}
