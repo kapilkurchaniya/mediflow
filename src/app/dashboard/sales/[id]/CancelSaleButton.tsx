@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Ban, AlertTriangle, Loader2, X, CheckCircle2 } from "lucide-react";
 import { cancelSaleAction } from "@/app/actions/sales";
 import { CANCELLATION_REASON_PRESETS } from "@/lib/cancellation-reasons";
+import { useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 
 interface CancelSaleButtonProps {
   saleId: string;
@@ -27,28 +28,24 @@ export function CancelSaleButton({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  // Keyboard accessibility: Esc to close modal, Alt + C to open if allowed
+  // Alt+C opens the cancellation dialog (action "sale.cancel"); Esc closes it.
+  useKeyScope("sale-detail");
+  useKeyScope("modal", isOpen);
+  useKeyAction("sale.cancel", () => {
+    if (!isOpen && canCancel && isSameDay && !hasReturns) setIsOpen(true);
+  });
   useEffect(() => {
+    if (!isOpen) return;
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && isOpen) {
+      if (e.key === "Escape") {
         e.preventDefault();
         setIsOpen(false);
         setError(null);
-      } else if (
-        (e.altKey && (e.key === "c" || e.key === "C")) &&
-        !isOpen &&
-        canCancel &&
-        isSameDay &&
-        !hasReturns
-      ) {
-        // Alt + C keyboard shortcut to trigger bill cancellation modal
-        e.preventDefault();
-        setIsOpen(true);
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, canCancel, isSameDay, hasReturns]);
+  }, [isOpen]);
 
   if (!canCancel) {
     return null;
