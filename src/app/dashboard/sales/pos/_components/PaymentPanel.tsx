@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CreditCard, Banknote, QrCode, Sparkles, X, Loader2, AlertCircle } from "lucide-react";
 import { formatINR } from "@/lib/format";
 import { buildUpiUri, generateQrSvg } from "@/lib/payments/upi-qr";
 import type { SplitPayments, SelectedCustomer } from "../_state/types";
+import { useKeyAction } from "@/lib/keyboard/KeyboardProvider";
 
 interface PaymentPanelProps {
   isOpen: boolean;
@@ -63,18 +64,8 @@ export function PaymentPanel({
     });
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    function onKey(e: KeyboardEvent) {
-      const tag = (document.activeElement?.tagName ?? "").toUpperCase();
-      if ((e.key.toLowerCase() === "u" && tag !== "INPUT" && tag !== "TEXTAREA") || (e.altKey && e.key.toLowerCase() === "u")) {
-        e.preventDefault();
-        setShowUpiQr((v) => !v);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen]);
+  // U (outside text fields) or Alt+U: action "pay.upiQr" in scope "pos-payment".
+  useKeyAction("pay.upiQr", () => setShowUpiQr((v) => !v), isOpen);
 
   if (!isOpen) return null;
 
