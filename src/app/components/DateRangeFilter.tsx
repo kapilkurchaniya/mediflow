@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
+import { useListKeys } from "@/lib/keyboard/useListKeys";
 import { Calendar } from "lucide-react";
 import clsx from "clsx";
 import { resolveDateRange } from "@/lib/date-range";
@@ -41,6 +42,20 @@ export function DateRangeFilter({ defaultRange = "all" }: { defaultRange?: Prese
   const customFrom = searchParams.get("from") || "";
   const customTo = searchParams.get("to") || "";
   const isCustom = activePreset === "custom";
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // F2 (list scope): jump to the date range; Tab / arrows + Enter pick a preset.
+  useListKeys({
+    onDateRange: () => {
+      const root = rootRef.current;
+      if (!root) return false;
+      const target =
+        (isCustom ? root.querySelector<HTMLElement>('input[type="date"]') : null) ??
+        root.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
+        root.querySelector<HTMLElement>("button");
+      target?.focus();
+    },
+  });
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -74,7 +89,7 @@ export function DateRangeFilter({ defaultRange = "all" }: { defaultRange?: Prese
 
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
+    <div ref={rootRef} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
       {/* Preset chips */}
       <div className="flex items-center gap-1.5 flex-wrap">
         <Calendar className="h-4 w-4 text-ink-400 mr-1 shrink-0" />
@@ -83,6 +98,7 @@ export function DateRangeFilter({ defaultRange = "all" }: { defaultRange?: Prese
             key={preset.key}
             type="button"
             onClick={() => handlePreset(preset.key)}
+            aria-pressed={activePreset === preset.key && !isCustom}
             data-tooltip-title={`Date Filter: ${preset.label}`}
             data-tooltip={preset.tip}
             className={clsx(
