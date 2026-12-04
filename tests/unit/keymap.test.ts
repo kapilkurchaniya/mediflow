@@ -7,6 +7,7 @@ import {
   matchChord,
   parseChord,
   resolveAction,
+  resolveCandidates,
   type ActiveScope,
   type KeyChord,
   type KeyEventLike,
@@ -15,10 +16,11 @@ import {
   type ShortcutScope,
 } from "@/lib/keyboard/keymap-registry";
 import { HELP_ARTICLES } from "@/server/domain/help/catalog";
+import { summarizeGstByRate } from "@/app/dashboard/sales/pos/_state/taxBreakup";
 
 const ALL_PERMS = new Set([
   "sale.create", "sale.view", "purchase.create", "medicine.view", "accounting.view",
-  "accounting.post", "settings.manage", "cost.view", "ai.use",
+  "accounting.post", "settings.manage", "cost.view", "ai.use", "medicine.manage", "inventory.adjust",
 ]);
 
 function scopes(...s: ShortcutScope[]): ActiveScope[] {
@@ -216,5 +218,57 @@ describe("registry integrity", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+});
+
+describe("dispatcher: list, purchase, item master and sales list screens", () => {
+  it("list screens: F2 date range, Alt+P export, F10 filter — and Alt+P stays New purchase elsewhere", () => {
+    const list = ctx({ activeScopes: scopes("list") });
+    expect(resolveAction(ev("F2", "F2"), list)?.id).toBe("list.dateRange");
+    expect(resolveAction(ev("p", "KeyP", { altKey: true }), list)?.id).toBe("list.export");
+    expect(resolveAction(ev("y", "KeyY", { ctrlKey: true }), list)?.id).toBe("list.export");
+    expect(resolveAction(ev("F10", "F10"), list)?.id).toBe("list.filter");
+  });
+
+  it("a screen scope beats the list scope mounted on the same page", () => {
+    const c = ctx({ activeScopes: scopes("inventory", "list") });
+    expect(resolveAction(ev("F2", "F2"), c)?.id).toBe("inv.new");
+    expect(resolveAction(ev("F10", "F10"), c)?.id).toBe("list.filter");
+  });
+
+  it("purchase entry: F2 adds a line, Ctrl+O imports, End saves outside fields, Ctrl+W only in Classic", () => {
+    const grn = scopes("grn");
+    expect(resolveAction(ev("F2", "F2"), ctx({ activeScopes: grn }))?.id).toBe("grn.addLine");
+    expect(resolveAction(ev("o", "KeyO", { ctrlKey: true }), ctx({ activeScopes: grn }))?.id).toBe("grn.import");
+    expect(resolveAction(ev("End", "End"), ctx({ activeScopes: grn }))?.id).toBe("grn.save");
+    expect(resolveAction(ev("End", "End"), ctx({ activeScopes: grn, typing: true }))).toBeNull();
+    expect(resolveAction(ev("w", "KeyW", { ctrlKey: true }), ctx({ activeScopes: grn }))).toBeNull();
+    expect(resolveAction(ev("w", "KeyW", { ctrlKey: true }), ctx({ activeScopes: grn, profile: "marg" }))?.id).toBe("grn.save");
+  });
+
+  it("sales list: arrows move rows (not while typing); F10 reprints, falling back to the list filter", () => {
+    const c = ctx({ activeScopes: scopes("sales-list", "list") });
+    expect(resolveAction(ev("ArrowDown", "ArrowDown"), c)?.id).toBe("sales.down");
+    expect(resolveAction(ev("ArrowDown", "ArrowDown"), { ...c, typing: true })).toBeNull();
+    const f10 = resolveCandidates(ev("F10", "F10"), c).map((a) => a.id);
+    expect(f10).toEqual(["sales.print", "list.filter"]);
+  });
+
+  it("item master keys respect permissions", () => {
+    const c = ctx({ activeScopes: scopes("inventory"), permissions: new Set(["medicine.view"]) });
+    expect(resolveAction(ev("F2", "F2"), c)?.id).toBe("global.pos");
+    expect(resolveAction(ev("Insert", "Insert"), c)).toBeNull();
+    expect(resolveAction(ev("F4", "F4"), c)?.id).toBe("inv.batches");
+  });
+});
+
+describe("POS tax breakup", () => {
+  it("groups bill lines by GST rate", () => {
+    const line = (taxable: number, cgst: number) => ({ taxable, cgst, sgst: cgst, igst: 0, tax: cgst * 2, total: taxable + cgst * 2 });
+    const rows = summarizeGstByRate([line(10000, 600), line(5000, 300), line(2000, 50)], [1200, 1200, 500]);
+    expect(rows).toEqual([
+      { gstRateBp: 500, lines: 1, taxable: 2000, cgst: 50, sgst: 50, igst: 0, total: 2100 },
+      { gstRateBp: 1200, lines: 2, taxable: 15000, cgst: 900, sgst: 900, igst: 0, total: 16800 },
+    ]);
   });
 });

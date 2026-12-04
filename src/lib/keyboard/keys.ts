@@ -191,20 +191,6 @@ export function formatChord(chord: KeyChord, isMac = false): string {
   return [...mods, key].join("+");
 }
 
-/** Stable identity of a chord, used to detect conflicts. */
-export function chordId(chord: KeyChord): string {
-  return [
-    chord.mod ? "mod" : "",
-    chord.ctrl ? "ctrl" : "",
-    chord.meta ? "meta" : "",
-    chord.alt ? "alt" : "",
-    chord.shift && !chord.symbol ? "shift" : "",
-    chord.symbol ? `sym:${chord.symbol}` : chord.code,
-  ]
-    .filter(Boolean)
-    .join("+");
-}
-
 /** True when the focused element accepts typing. Works with any object that has tagName/isContentEditable. */
 export function isTypingTarget(target: unknown): boolean {
   if (!target || typeof target !== "object") return false;
