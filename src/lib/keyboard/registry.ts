@@ -93,7 +93,7 @@ const G_SALES = "Sales & invoices";
 
 export const KEY_ACTIONS: KeyAction[] = [
   // ── Global: navigation (Marg rule: Alt + letter opens a document from anywhere) ──
-  { id: "global.pos", scope: "global", group: G_NAV, label: "New sale bill (POS)", keys: both("Alt+N", "Alt+A", "F2"), permission: "sale.create" },
+  { id: "global.pos", scope: "global", group: G_NAV, label: "New sale bill (POS)", keys: both("Alt+N", "Alt+A", "F2") },
   { id: "global.purchase.new", scope: "global", group: G_NAV, label: "New purchase (GRN)", keys: both("Alt+P"), permission: "purchase.create" },
   { id: "global.sales", scope: "global", group: G_NAV, label: "Sales register (modify bill)", keys: both("Alt+M"), permission: "sale.view" },
   { id: "global.inventory", scope: "global", group: G_NAV, label: "Item master", keys: both("Alt+I", "Ctrl+I"), permission: "medicine.view" },
@@ -127,7 +127,6 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "pos.register", scope: "pos", group: G_POS, label: "Cash register (shift)", keys: { mediflow: ["F4", "Shift+F4"], marg: ["Shift+F4"] } },
   { id: "pos.undo", scope: "pos", group: G_POS, label: "Undo last cart change", keys: both("Alt+Backspace") },
   { id: "pos.undoZ", scope: "pos", group: G_POS, label: "Undo last cart change (outside text fields)", keys: both("Mod+Z"), inInput: false },
-  { id: "pos.profit", scope: "pos", group: G_POS, label: "Bill profit / margin", keys: both("Alt+F10"), permission: "cost.view" },
 
   // ── POS: handled inside the search box and cart (documented only) ──
   { id: "pos.search.move", scope: "pos", group: G_CART, label: "Move through search results", keys: both("Up", "Down"), displayOnly: true },
@@ -153,6 +152,11 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "vch.debit", scope: "vouchers", group: G_VCH, label: "Debit note", keys: both("F5"), hint: true },
   { id: "vch.credit", scope: "vouchers", group: G_VCH, label: "Credit note", keys: both("F6"), hint: true },
   { id: "vch.contra", scope: "vouchers", group: G_VCH, label: "Contra", keys: both("F7"), hint: true },
+
+  // ── Every list / report screen (Marg's report grammar) ──
+  { id: "list.dateRange", scope: "list", group: G_LIST, label: "Date range", keys: both("F2") },
+  { id: "list.export", scope: "list", group: G_LIST, label: "Export (or print) this list", keys: both("Alt+P", "Ctrl+Y") },
+  { id: "list.filter", scope: "list", group: G_LIST, label: "Filter / search this list", keys: both("F10") },
 
   // ── Sale detail and return ──
   { id: "sale.cancel", scope: "sale-detail", group: G_SALE, label: "Cancel bill (same day)", keys: both("Alt+C") },
