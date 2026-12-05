@@ -47,6 +47,7 @@ interface EditMedicineButtonProps {
   manufacturers: Array<{ id: string; name: string }>;
   racks?: RackOption[];
   currentRackId?: string | null;
+  extraSalts?: readonly string[];
   canAdjustStock?: boolean;
   canViewCost?: boolean;
 }
@@ -57,6 +58,7 @@ export function EditMedicineButton({
   manufacturers,
   racks = [],
   currentRackId = null,
+  extraSalts = [],
   canAdjustStock = false,
   canViewCost = true,
 }: EditMedicineButtonProps) {
@@ -406,6 +408,7 @@ export function EditMedicineButton({
                       value={genericName}
                       onChange={setGenericName}
                       medicineName={name}
+                      extraSalts={extraSalts}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">

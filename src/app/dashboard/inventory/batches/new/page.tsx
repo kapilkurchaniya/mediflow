@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { addOpeningStock } from "@/app/actions/stock";
-import { getMedicines } from "@/app/actions/inventory";
+import { getMedicines, getTenantSaltSuggestions } from "@/app/actions/inventory";
 import { AlertCircle, Check, Info } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -33,16 +33,18 @@ export default function NewBatchPage() {
   const [packCount, setPackCount] = useState("");
   const [looseCount, setLooseCount] = useState("");
   const [openingGenericName, setOpeningGenericName] = useState("");
+  const [extraSalts, setExtraSalts] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    getMedicines("", 1000)
-      .then((data) => {
+    Promise.all([
+      getMedicines("", 1000).then((data) => {
         setMedicines(data.map((m) => ({ id: m.medicine.id, name: m.medicine.name, raw: m.medicine })));
-      })
-      .catch((err: unknown) => {
-        setLoadError(err instanceof Error ? err.message : "Failed to load medicines list.");
-      });
+      }),
+      getTenantSaltSuggestions().then(setExtraSalts).catch(() => {}),
+    ]).catch((err: unknown) => {
+      setLoadError(err instanceof Error ? err.message : "Failed to load medicines list.");
+    });
   }, []);
 
   const [state, formAction, isPending] = useActionState(async (prevState: { error?: string; success?: boolean } | null, formData: FormData) => {
@@ -138,6 +140,7 @@ export default function NewBatchPage() {
                     value={openingGenericName}
                     onChange={setOpeningGenericName}
                     medicineName={medicines.find((m) => m.id === selectedMedicineId)?.name}
+                    extraSalts={extraSalts}
                     helperText="Updates the item master composition across all batches."
                   />
                 </Field>
@@ -279,6 +282,7 @@ export default function NewBatchPage() {
       <QuickCreateMedicineModal
         isOpen={isAddMedOpen}
         onClose={() => setIsAddMedOpen(false)}
+        extraSalts={extraSalts}
         onCreated={async (med) => {
           try {
             const data = await getMedicines("", 1000);
