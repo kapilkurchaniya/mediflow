@@ -137,8 +137,8 @@ export default function NewBatchPage() {
                     name="genericName"
                     value={openingGenericName}
                     onChange={setOpeningGenericName}
-                    medicineName={selectedMedicine.name}
-                    helperText={`Updates ${selectedMedicine.name} in Item Master across all batches.`}
+                    medicineName={medicines.find((m) => m.id === selectedMedicineId)?.name}
+                    helperText="Updates the item master composition across all batches."
                   />
                 </Field>
               </>

@@ -406,7 +406,8 @@ export async function createMedicine(formData: FormData) {
     const [created] = await tx.insert(schema.medicines).values({
       tenantId: ctx.tenantId,
       name,
-      genericName: genericName || null,
+      genericName: genericName?.trim() || null,
+      composition: genericName?.trim() || null,
       manufacturerId: manufacturerId || null,
       categoryId: categoryId || null,
       targetSegment,
@@ -581,6 +582,7 @@ export async function updateMedicine(formData: FormData) {
         .set({
           name: input.name,
           genericName: input.genericName?.trim() || null,
+          composition: input.genericName?.trim() || null,
           manufacturerId: mfgId,
           categoryId: catId,
           targetSegment: normalizeMedicineSegment(input.targetSegment),
