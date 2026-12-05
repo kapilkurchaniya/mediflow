@@ -12,6 +12,7 @@ import {
 import { enrichMedicineDetails } from "@/app/actions/ai-enrichment";
 import { scheduleRequiresRx } from "@/lib/schedule";
 import { checkCdscoBannedFdc } from "@/lib/indian-drug-catalog";
+import { CompositionPicker } from "@/app/components/CompositionPicker";
 import { useRouter } from "next/navigation";
 import { RackSelectorField, type RackOption } from "./RackSelectorField";
 import { MEDICINE_SEGMENTS, normalizeMedicineSegment } from "@/lib/inventory/medicine-segments";
@@ -399,12 +400,12 @@ export function EditMedicineButton({
                   </div>
                   <div>
                     <label className="label" htmlFor={`med-gen-${medicine.id}`}>Generic Composition</label>
-                    <input
+                    <CompositionPicker
                       id={`med-gen-${medicine.id}`}
+                      name=""
                       value={genericName}
-                      onChange={(e) => setGenericName(e.target.value)}
-                      className="input"
-                      placeholder="e.g. Paracetamol 650 mg"
+                      onChange={setGenericName}
+                      medicineName={name}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
