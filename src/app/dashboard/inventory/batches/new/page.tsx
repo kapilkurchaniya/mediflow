@@ -2,12 +2,13 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { addOpeningStock } from "@/app/actions/stock";
-import { getMedicines } from "@/app/actions/inventory";
+import { getMedicines, getTenantSaltSuggestions } from "@/app/actions/inventory";
 import { AlertCircle, Check, Info } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader, FormSection, Field } from "@/app/components/ui";
 import { QuickCreateMedicineModal } from "@/app/components/QuickCreateMedicineModal";
+import { CompositionPicker } from "@/app/components/CompositionPicker";
 import { MedicineSupplierHistoryPanel } from "@/app/components/MedicineSupplierHistoryPanel";
 
 interface RawMedicine {
@@ -31,16 +32,19 @@ export default function NewBatchPage() {
   const [isAddMedOpen, setIsAddMedOpen] = useState(false);
   const [packCount, setPackCount] = useState("");
   const [looseCount, setLooseCount] = useState("");
+  const [openingGenericName, setOpeningGenericName] = useState("");
+  const [extraSalts, setExtraSalts] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    getMedicines("", 1000)
-      .then((data) => {
+    Promise.all([
+      getMedicines("", 1000).then((data) => {
         setMedicines(data.map((m) => ({ id: m.medicine.id, name: m.medicine.name, raw: m.medicine })));
-      })
-      .catch((err: unknown) => {
-        setLoadError(err instanceof Error ? err.message : "Failed to load medicines list.");
-      });
+      }),
+      getTenantSaltSuggestions().then(setExtraSalts).catch(() => {}),
+    ]).catch((err: unknown) => {
+      setLoadError(err instanceof Error ? err.message : "Failed to load medicines list.");
+    });
   }, []);
 
   const [state, formAction, isPending] = useActionState(async (prevState: { error?: string; success?: boolean } | null, formData: FormData) => {
@@ -56,6 +60,7 @@ export default function NewBatchPage() {
     setSelectedMedicineId(id);
     const found = medicines.find((m) => m.id === id);
     setSelectedMedicine(found ? found.raw : null);
+    setOpeningGenericName(found ? found.raw.genericName ?? "" : "");
   };
 
   return (
@@ -120,13 +125,26 @@ export default function NewBatchPage() {
               </select>
             </Field>
             {selectedMedicine && (
-              <div className="sm:col-span-2 flex items-start gap-2.5 rounded-lg border border-sky-200/70 bg-sky-50 px-3.5 py-2.5 text-[12.5px] text-sky-800">
-                <Info className="h-4 w-4 mt-px shrink-0" />
-                <span>
-                  {selectedMedicine.genericName || "No composition"} · <span className="capitalize">{selectedMedicine.unit}</span>
-                  {selectedMedicine.packSize ? ` · ${selectedMedicine.packSize}` : ""}. Prices below are pre-filled from the item master.
-                </span>
-              </div>
+              <>
+                <div className="sm:col-span-2 flex items-start gap-2.5 rounded-lg border border-sky-200/70 bg-sky-50 px-3.5 py-2.5 text-[12.5px] text-sky-800">
+                  <Info className="h-4 w-4 mt-px shrink-0" />
+                  <span>
+                    {openingGenericName || "No composition"} · <span className="capitalize">{selectedMedicine.unit}</span>
+                    {selectedMedicine.packSize ? ` · ${selectedMedicine.packSize}` : ""}. Prices below are pre-filled from the item master.
+                  </span>
+                </div>
+                <Field label="Salt Composition (Optional)" className="sm:col-span-2" htmlFor="openingGenericName">
+                  <CompositionPicker
+                    id="openingGenericName"
+                    name="genericName"
+                    value={openingGenericName}
+                    onChange={setOpeningGenericName}
+                    medicineName={medicines.find((m) => m.id === selectedMedicineId)?.name}
+                    extraSalts={extraSalts}
+                    helperText="Updates the item master composition across all batches."
+                  />
+                </Field>
+              </>
             )}
             {selectedMedicineId && (
               <div className="sm:col-span-2">
@@ -264,6 +282,7 @@ export default function NewBatchPage() {
       <QuickCreateMedicineModal
         isOpen={isAddMedOpen}
         onClose={() => setIsAddMedOpen(false)}
+        extraSalts={extraSalts}
         onCreated={async (med) => {
           try {
             const data = await getMedicines("", 1000);
@@ -272,6 +291,7 @@ export default function NewBatchPage() {
             setSelectedMedicineId(med.id);
             const found = mapped.find((m) => m.id === med.id);
             setSelectedMedicine(found ? found.raw : null);
+            setOpeningGenericName(found ? found.raw.genericName ?? "" : "");
           } catch (err: unknown) {
             setLoadError(err instanceof Error ? err.message : "Created item, but failed to refresh medicines list.");
           }

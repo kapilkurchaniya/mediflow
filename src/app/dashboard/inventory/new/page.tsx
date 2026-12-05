@@ -1,12 +1,13 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { createMedicine, getCategories, getManufacturers, createCategory, createManufacturer } from "@/app/actions/inventory";
+import { createMedicine, getCategories, getManufacturers, createCategory, createManufacturer, getTenantSaltSuggestions } from "@/app/actions/inventory";
 import { getRacks } from "@/app/actions/racks";
 import { AlertCircle, Check, Plus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader, FormSection, Field } from "@/app/components/ui";
+import { CompositionPicker } from "@/app/components/CompositionPicker";
 import { RackSelectorField } from "../_components/RackSelectorField";
 import { MEDICINE_SEGMENTS } from "@/lib/inventory/medicine-segments";
 
@@ -46,6 +47,7 @@ export default function NewMedicinePage() {
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [manufacturers, setManufacturers] = useState<{ id: string; name: string }[]>([]);
   const [racks, setRacks] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [extraSalts, setExtraSalts] = useState<string[]>([]);
   const [newCatName, setNewCatName] = useState("");
   const [newMfgName, setNewMfgName] = useState("");
   const [packUnit, setPackUnit] = useState("strip");
@@ -60,6 +62,7 @@ export default function NewMedicinePage() {
       getCategories().then(setCategories),
       getManufacturers().then(setManufacturers),
       getRacks().then((data) => setRacks(data || [])),
+      getTenantSaltSuggestions().then(setExtraSalts),
     ]).catch((err: unknown) => {
       setLoadError(err instanceof Error ? err.message : "Failed to load categories, manufacturers, or racks.");
     });
@@ -109,7 +112,7 @@ export default function NewMedicinePage() {
               <input id="name" name="name" required className="input" placeholder="Dolo 650 Tablet" autoFocus />
             </Field>
             <Field label="Generic composition" className="sm:col-span-2" htmlFor="genericName">
-              <input id="genericName" name="genericName" className="input" placeholder="Paracetamol 650 mg" />
+              <CompositionPicker id="genericName" name="genericName" extraSalts={extraSalts} />
             </Field>
             <Field label="Category" htmlFor="categoryId">
               <select id="categoryId" name="categoryId" className="input">

@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pill, X, AlertCircle, Check, Loader2 } from "lucide-react";
-import { createMedicine } from "@/app/actions/inventory";
+import { createMedicine, getTenantSaltSuggestions } from "@/app/actions/inventory";
+import { CompositionPicker } from "@/app/components/CompositionPicker";
 
 interface QuickCreateMedicineModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialName?: string;
+  extraSalts?: readonly string[];
   onCreated?: (medicine: { id: string; name: string }) => Promise<void> | void;
 }
 
@@ -16,6 +18,7 @@ export function QuickCreateMedicineModal({
   isOpen,
   onClose,
   initialName = "",
+  extraSalts,
   onCreated,
 }: QuickCreateMedicineModalProps) {
   if (!isOpen) return null;
@@ -24,6 +27,7 @@ export function QuickCreateMedicineModal({
       key={initialName}
       onClose={onClose}
       initialName={initialName}
+      extraSalts={extraSalts}
       onCreated={onCreated}
     />
   );
@@ -32,15 +36,18 @@ export function QuickCreateMedicineModal({
 function QuickCreateMedicineModalContent({
   onClose,
   initialName,
+  extraSalts,
   onCreated,
 }: {
   onClose: () => void;
   initialName: string;
+  extraSalts?: readonly string[];
   onCreated?: (medicine: { id: string; name: string }) => Promise<void> | void;
 }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [genericName, setGenericName] = useState("");
+  const [fetchedSalts, setFetchedSalts] = useState<string[]>([]);
   const [packUnit, setPackUnit] = useState("strip");
   const [unitsPerPack, setUnitsPerPack] = useState("10");
   const [gstRate, setGstRate] = useState("5");
@@ -48,6 +55,13 @@ function QuickCreateMedicineModalContent({
   const [schedule, setSchedule] = useState("none");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (extraSalts !== undefined) return;
+    getTenantSaltSuggestions()
+      .then(setFetchedSalts)
+      .catch(() => {});
+  }, [extraSalts]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,17 +146,19 @@ function QuickCreateMedicineModalContent({
             />
           </div>
 
+          <div>
+            <label className="label" htmlFor="quick-create-generic">Generic / Salt Composition</label>
+            <CompositionPicker
+              id="quick-create-generic"
+              name=""
+              value={genericName}
+              onChange={setGenericName}
+              medicineName={name}
+              extraSalts={extraSalts ?? fetchedSalts}
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="label">Generic / Salt</label>
-              <input
-                type="text"
-                value={genericName}
-                onChange={(e) => setGenericName(e.target.value)}
-                placeholder="e.g., Paracetamol 650mg"
-                className="input"
-              />
-            </div>
             <div>
               <label className="label">Schedule</label>
               <select

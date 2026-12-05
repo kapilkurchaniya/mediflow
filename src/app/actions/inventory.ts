@@ -7,6 +7,7 @@ import { redactMedicineCost, canViewCost } from "@/server/redact";
 import { writeAudit } from "@/server/audit";
 import { recordStockMovement } from "@/server/domain/stock";
 import { DEFAULT_GST_RATE_BP, isValidGstRateBp } from "@/lib/regulatory";
+import { parseCompositionChips } from "@/lib/pharma-compositions";
 import { normalizeMedicineSegment, type MedicineSegmentFilter } from "@/lib/inventory/medicine-segments";
 import * as nextCache from "next/cache";
 import { getCachedCategories, getCachedManufacturers } from "@/server/domain/catalog/cached";
@@ -406,7 +407,8 @@ export async function createMedicine(formData: FormData) {
     const [created] = await tx.insert(schema.medicines).values({
       tenantId: ctx.tenantId,
       name,
-      genericName: genericName || null,
+      genericName: genericName?.trim() || null,
+      composition: genericName?.trim() || null,
       manufacturerId: manufacturerId || null,
       categoryId: categoryId || null,
       targetSegment,
@@ -581,6 +583,7 @@ export async function updateMedicine(formData: FormData) {
         .set({
           name: input.name,
           genericName: input.genericName?.trim() || null,
+          composition: input.genericName?.trim() || null,
           manufacturerId: mfgId,
           categoryId: catId,
           targetSegment: normalizeMedicineSegment(input.targetSegment),
@@ -1085,4 +1088,42 @@ export async function discontinueOrDeleteMedicine(params: {
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : "Failed to discontinue/remove medicine" };
   }
+}
+
+export async function getTenantSaltSuggestions(): Promise<string[]> {
+  const auth = await checkPermission("medicine.view");
+  if (!auth.ok) return [];
+
+  const rows = await db
+    .selectDistinct({
+      genericName: schema.medicines.genericName,
+      composition: schema.medicines.composition,
+    })
+    .from(schema.medicines)
+    .where(
+      and(
+        eq(schema.medicines.tenantId, auth.ctx.tenantId),
+        or(
+          sql`${schema.medicines.genericName} IS NOT NULL`,
+          sql`${schema.medicines.composition} IS NOT NULL`
+        )
+      )
+    )
+    .limit(500);
+
+  const seen = new Map<string, string>();
+  for (const row of rows) {
+    const raw = row.genericName || row.composition;
+    if (!raw) continue;
+    for (const chip of parseCompositionChips(raw)) {
+      const key = chip.toLowerCase();
+      if (!seen.has(key)) {
+        seen.set(key, chip);
+      }
+      if (seen.size >= 250) break;
+    }
+    if (seen.size >= 250) break;
+  }
+
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
 }

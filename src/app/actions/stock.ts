@@ -208,6 +208,7 @@ const openingStockSchema = z.object({
   purchaseRate: z.coerce.number().optional().default(0),
   mrp: z.coerce.number().optional().default(0),
   saleRate: z.coerce.number().optional().default(0),
+  genericName: z.string().optional(),
 });
 
 export async function addOpeningStock(formData: FormData) {
@@ -228,11 +229,12 @@ export async function addOpeningStock(formData: FormData) {
   const saleRate = parsed.data.saleRate ? Math.round(parsed.data.saleRate * 100) : mrp;
 
   try {
-    await db.transaction(async (tx) => {
+    const compUpdated = await db.transaction(async (tx) => {
       // The medicine must belong to this pharmacy (never trust an id from the browser)
       const [medicine] = await tx
         .select({
           id: schema.medicines.id,
+          genericName: schema.medicines.genericName,
           purchasePrice: schema.medicines.purchasePrice,
           mrp: schema.medicines.mrp,
           unitsPerPack: schema.medicines.unitsPerPack,
@@ -240,6 +242,15 @@ export async function addOpeningStock(formData: FormData) {
         .from(schema.medicines)
         .where(and(eq(schema.medicines.id, medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
       if (!medicine) throw new Error("Medicine not found");
+
+      const nextComp = parsed.data.genericName !== undefined ? (parsed.data.genericName.trim() || null) : undefined;
+      const compChanged = nextComp !== undefined && nextComp !== (medicine.genericName ?? null);
+      if (compChanged) {
+        await tx
+          .update(schema.medicines)
+          .set({ genericName: nextComp, composition: nextComp, updatedAt: new Date() })
+          .where(and(eq(schema.medicines.id, medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
+      }
 
       const upp = Math.max(1, medicine.unitsPerPack || 1);
 
@@ -310,13 +321,25 @@ export async function addOpeningStock(formData: FormData) {
         action: "stock_adjust",
         entityType: "batch",
         entityId: batchId,
-        oldValue: { qtyOnHand: balanceAfter - qty },
-        newValue: { qtyOnHand: balanceAfter, batchNo, medicineId },
+        oldValue: {
+          qtyOnHand: balanceAfter - qty,
+          ...(compChanged ? { genericName: medicine.genericName } : {}),
+        },
+        newValue: {
+          qtyOnHand: balanceAfter,
+          batchNo,
+          medicineId,
+          ...(compChanged ? { genericName: nextComp } : {}),
+        },
         reason: "Opening stock entry",
       });
+      return compChanged;
     });
 
     revalidatePath("/dashboard/inventory/batches");
+    if (compUpdated) {
+      revalidatePath("/dashboard/inventory", "layout");
+    }
     return { success: true };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to add opening stock" };
@@ -398,6 +421,7 @@ const updateBatchSchema = z.object({
   batchId: z.string().min(1, "Batch ID is required"),
   batchNo: z.string().min(1, "Batch number is required"),
   expiryDate: z.string().min(1, "Expiry date is required"),
+  genericName: z.string().optional(),
   purchaseRate: z.coerce.number().min(0, "Purchase rate must be non-negative").optional(),
   mrp: z.coerce.number().min(0, "MRP must be non-negative"),
   saleRate: z.coerce.number().min(0, "Sale rate must be non-negative").optional().default(0),
@@ -471,11 +495,23 @@ export async function updateBatch(formData: FormData) {
 
       // If the medicine's master purchasePrice or mrp is 0, backfill safely (never overwrite other tenants or non-zero prices)
       const [medMaster] = await tx
-        .select({ unitsPerPack: schema.medicines.unitsPerPack })
+        .select({
+          unitsPerPack: schema.medicines.unitsPerPack,
+          genericName: schema.medicines.genericName,
+        })
         .from(schema.medicines)
         .where(and(eq(schema.medicines.id, existing.medicineId), eq(schema.medicines.tenantId, ctx.tenantId)))
         .limit(1);
       const upp = Math.max(1, medMaster?.unitsPerPack ?? 1);
+
+      const nextComp = parsed.data.genericName !== undefined ? (parsed.data.genericName.trim() || null) : undefined;
+      const compChanged = nextComp !== undefined && nextComp !== (medMaster?.genericName ?? null);
+      if (compChanged) {
+        await tx
+          .update(schema.medicines)
+          .set({ genericName: nextComp, composition: nextComp, updatedAt: new Date() })
+          .where(and(eq(schema.medicines.id, existing.medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
+      }
 
       await tx
         .update(schema.medicines)
@@ -546,6 +582,7 @@ export async function updateBatch(formData: FormData) {
           mrp: existing.mrp,
           status: existing.status,
           qtyOnHand: existing.qtyOnHand,
+          ...(compChanged ? { genericName: medMaster?.genericName ?? null } : {}),
         },
         newValue: {
           batchNo: batchNo.trim().toUpperCase(),
@@ -555,6 +592,7 @@ export async function updateBatch(formData: FormData) {
           saleRate,
           status: nextStatus,
           qtyOnHand: balanceAfter,
+          ...(compChanged ? { genericName: nextComp } : {}),
         },
         reason: adjustNote?.trim() || "User updated batch details",
       });
