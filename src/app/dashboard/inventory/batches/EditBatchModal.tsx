@@ -268,6 +268,20 @@ export function EditBatchButton({
                   </div>
                 </div>
 
+                <div>
+                  <label className="label" htmlFor={`batch-gen-${batch.id}`}>
+                    Medicine Composition (Salt)
+                  </label>
+                  <CompositionPicker
+                    id={`batch-gen-${batch.id}`}
+                    name=""
+                    value={genericName}
+                    onChange={setGenericName}
+                    medicineName={batch.medicineName}
+                    helperText={`Applies to all batches of ${batch.medicineName} in Item Master.`}
+                  />
+                </div>
+
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="label" htmlFor="edit-ptr">

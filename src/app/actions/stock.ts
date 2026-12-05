@@ -208,6 +208,7 @@ const openingStockSchema = z.object({
   purchaseRate: z.coerce.number().optional().default(0),
   mrp: z.coerce.number().optional().default(0),
   saleRate: z.coerce.number().optional().default(0),
+  genericName: z.string().optional(),
 });
 
 export async function addOpeningStock(formData: FormData) {
@@ -240,6 +241,14 @@ export async function addOpeningStock(formData: FormData) {
         .from(schema.medicines)
         .where(and(eq(schema.medicines.id, medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
       if (!medicine) throw new Error("Medicine not found");
+
+      if (parsed.data.genericName !== undefined) {
+        const cleanComp = parsed.data.genericName.trim() || null;
+        await tx
+          .update(schema.medicines)
+          .set({ genericName: cleanComp, composition: cleanComp, updatedAt: new Date() })
+          .where(and(eq(schema.medicines.id, medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
+      }
 
       const upp = Math.max(1, medicine.unitsPerPack || 1);
 
@@ -398,6 +407,7 @@ const updateBatchSchema = z.object({
   batchId: z.string().min(1, "Batch ID is required"),
   batchNo: z.string().min(1, "Batch number is required"),
   expiryDate: z.string().min(1, "Expiry date is required"),
+  genericName: z.string().optional(),
   purchaseRate: z.coerce.number().min(0, "Purchase rate must be non-negative").optional(),
   mrp: z.coerce.number().min(0, "MRP must be non-negative"),
   saleRate: z.coerce.number().min(0, "Sale rate must be non-negative").optional().default(0),
@@ -476,6 +486,14 @@ export async function updateBatch(formData: FormData) {
         .where(and(eq(schema.medicines.id, existing.medicineId), eq(schema.medicines.tenantId, ctx.tenantId)))
         .limit(1);
       const upp = Math.max(1, medMaster?.unitsPerPack ?? 1);
+
+      if (parsed.data.genericName !== undefined) {
+        const cleanComp = parsed.data.genericName.trim() || null;
+        await tx
+          .update(schema.medicines)
+          .set({ genericName: cleanComp, composition: cleanComp, updatedAt: new Date() })
+          .where(and(eq(schema.medicines.id, existing.medicineId), eq(schema.medicines.tenantId, ctx.tenantId)));
+      }
 
       await tx
         .update(schema.medicines)
