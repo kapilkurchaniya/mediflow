@@ -34,13 +34,14 @@ describe("E-Invoice Payload Builder (NIC Schema v1.03 Compliance)", () => {
 
   describe("buildEInvoicePayload", () => {
     it("constructs compliant NIC JSON with pharma batch details and tax summary", async () => {
+      const recentIsoDate = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
       const mockGstDoc = {
         id: "gst-doc-1",
         tenantId: "tenant-1",
         storeId: "store-1",
         docType: "invoice",
         docNo: "MED-INV-2026-0042",
-        docDate: "2026-11-04",
+        docDate: recentIsoDate,
         supplyType: "B2B",
         partyGstin: "24AAACC1206D1ZM", // Inter-state (Gujarat 24 from Maharashtra 27)
         partyName: "Apex Pharma Distributors",
@@ -142,7 +143,7 @@ describe("E-Invoice Payload Builder (NIC Schema v1.03 Compliance)", () => {
       expect(payload.version).toBe("1.1");
       expect(payload.transactionDetails.supplyType).toBe("B2B");
       expect(payload.documentDetails.documentNumber).toBe("MED-INV-2026-0042");
-      expect(payload.documentDetails.documentDate).toBe("04/11/2026");
+      expect(payload.documentDetails.documentDate).toBe(formatGstDate(recentIsoDate));
 
       // Seller & Buyer details
       expect(payload.sellerDetails.gstin).toBe("27GSPTE0985F1Z5");

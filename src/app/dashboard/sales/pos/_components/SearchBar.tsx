@@ -234,7 +234,7 @@ export function SearchBar({
         <button
           type="submit"
           disabled={isSearching}
-          className="absolute inset-y-1.5 right-1.5 btn btn-secondary btn-sm"
+          className="absolute top-1/2 -translate-y-1/2 right-1.5 btn btn-secondary btn-sm"
         >
           {isSearching ? "Searching..." : "Search"}
         </button>
