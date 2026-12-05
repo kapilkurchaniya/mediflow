@@ -7,6 +7,7 @@ import { AlertCircle, Check, Plus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader, FormSection, Field } from "@/app/components/ui";
+import { CompositionPicker } from "@/app/components/CompositionPicker";
 import { RackSelectorField } from "../_components/RackSelectorField";
 import { MEDICINE_SEGMENTS } from "@/lib/inventory/medicine-segments";
 
@@ -109,7 +110,7 @@ export default function NewMedicinePage() {
               <input id="name" name="name" required className="input" placeholder="Dolo 650 Tablet" autoFocus />
             </Field>
             <Field label="Generic composition" className="sm:col-span-2" htmlFor="genericName">
-              <input id="genericName" name="genericName" className="input" placeholder="Paracetamol 650 mg" />
+              <CompositionPicker id="genericName" name="genericName" />
             </Field>
             <Field label="Category" htmlFor="categoryId">
               <select id="categoryId" name="categoryId" className="input">
