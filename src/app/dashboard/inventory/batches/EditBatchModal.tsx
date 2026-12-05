@@ -26,9 +26,11 @@ export interface BatchEditData {
 export function EditBatchButton({
   batch,
   canViewCost = true,
+  extraSalts = [],
 }: {
   batch: BatchEditData;
   canViewCost?: boolean;
+  extraSalts?: readonly string[];
 }) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -278,6 +280,7 @@ export function EditBatchButton({
                     value={genericName}
                     onChange={setGenericName}
                     medicineName={batch.medicineName}
+                    extraSalts={extraSalts}
                     helperText={`Applies to all batches of ${batch.medicineName} in Item Master.`}
                   />
                 </div>
