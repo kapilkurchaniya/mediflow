@@ -12,6 +12,9 @@ import type { SearchResultBatch } from "../_data/posData";
 
 export function ScheduleBadge({ schedule }: { schedule: string }) {
   const norm = schedule.trim().toUpperCase();
+  if (!norm || norm === "NONE" || norm === "OTC") {
+    return null;
+  }
   if (norm === "H1") {
     return (
       <span
@@ -148,18 +151,18 @@ export function CartTable({
           </div>
         ) : (
           <div className="flex-1 overflow-x-auto overflow-y-auto min-w-0">
-            <table className="data-table min-w-[780px] w-full">
+            <table className="data-table w-full [&_th]:!px-2 [&_th]:!py-2 [&_td]:!px-2 [&_td]:!py-2.5">
               <thead className="sticky top-0 bg-ink-50 z-10">
                 <tr>
-                  <th className="w-8">#</th>
-                  <th className="min-w-[180px]">Medicine</th>
-                  <th className="min-w-[140px]">Batch / Expiry</th>
-                  <th className="text-center w-28">Packs ({cart[0]?.packUnit || "Strip"})</th>
-                  <th className="text-center w-28">Loose ({cart[0]?.looseUnit || "Tab"})</th>
+                  <th className="w-7">#</th>
+                  <th className="min-w-[140px]">Medicine</th>
+                  <th className="min-w-[105px]">Batch / Expiry</th>
+                  <th className="text-center w-16">Packs</th>
+                  <th className="text-center w-20">Loose</th>
                   <th className="text-right w-20">Rate</th>
-                  <th className="text-center w-20">Disc %</th>
-                  <th className="text-right w-24">Total</th>
-                  <th className="w-10 text-center"></th>
+                  <th className="text-center w-16">Disc %</th>
+                  <th className="text-right w-20">Total</th>
+                  <th className="w-8 text-center"></th>
                 </tr>
               </thead>
               <tbody>
@@ -202,18 +205,18 @@ export function CartTable({
                       <td className="text-ink-400 font-mono text-xs">{idx + 1}</td>
                       <td>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-ink-900 text-sm">{line.medicineName}</span>
+                          <span className="font-semibold text-ink-900 text-[13px] leading-snug">{line.medicineName}</span>
                           {line.schedule && <ScheduleBadge schedule={line.schedule} />}
                           {line.schemeText && <span className="badge badge-brand !text-[10px] flex items-center gap-0.5 font-mono whitespace-nowrap shrink-0"><Tag className="w-2.5 h-2.5 inline shrink-0" /> {line.schemeText}</span>}
                         </div>
-                        <div className="text-[11.5px] text-ink-500 font-mono flex items-center gap-2">
-                          <span>{line.genericName || "—"}</span>
-                          {line.genericName && (
-                            <button type="button" onClick={() => onOpenSubstitutes(line.genericName!)} className="text-brand-600 hover:text-brand-800 text-[11px] underline inline-flex items-center gap-0.5">
+                        {line.genericName && (
+                          <div className="text-[11px] text-ink-500 font-mono flex items-center gap-1.5 mt-0.5">
+                            <span className="truncate max-w-[160px]" title={line.genericName}>{line.genericName}</span>
+                            <button type="button" onClick={() => onOpenSubstitutes(line.genericName!)} className="text-brand-600 hover:text-brand-800 text-[11px] underline inline-flex items-center gap-0.5 shrink-0">
                               <Sparkles className="w-2.5 h-2.5" /> Alt
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        )}
                         {fefoPreview?.isSplit && !isStockShortage && (
                           <div className="inline-flex items-center gap-1 text-[10.5px] font-mono font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 mt-1 max-w-fit">
                             <Zap className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
@@ -299,8 +302,9 @@ export function CartTable({
                           data-cart-input="pack"
                           value={line.packQty === 0 && line.looseQty > 0 ? "" : line.packQty}
                           onChange={(e) => onUpdatePackQty(line.batchId, parseInt(e.target.value, 10) || 0)}
-                          className="input !py-1 !px-2 text-center font-mono font-bold text-xs w-20"
+                          className="input !py-1 !px-1.5 text-center font-mono font-bold text-xs w-14"
                         />
+                        <div className="text-[9.5px] text-ink-400 font-mono mt-0.5">{line.packUnit || "strip"}</div>
                       </td>
                       <td className="text-center">
                         {line.unitsPerPack > 1 ? (
@@ -311,10 +315,10 @@ export function CartTable({
                               data-cart-input="loose"
                               value={line.looseQty === 0 ? "" : line.looseQty}
                               onChange={(e) => onUpdateLooseQty(line.batchId, parseInt(e.target.value, 10) || 0)}
-                              className="input !py-1 !px-2 text-center font-mono font-bold text-xs w-20"
+                              className="input !py-1 !px-1.5 text-center font-mono font-bold text-xs w-14"
                               placeholder="0"
                             />
-                            <span className="text-[9.5px] text-ink-400 font-mono mt-0.5">(1 {line.packUnit} = {line.unitsPerPack})</span>
+                            <span className="text-[9.5px] text-ink-400 font-mono mt-0.5">1×{line.unitsPerPack} {line.looseUnit || "tab"}</span>
                             {line.packQty > 0 && (
                               <button
                                 type="button"
@@ -357,7 +361,7 @@ export function CartTable({
                             const val = parseFloat(e.target.value) || 0;
                             onUpdateDiscount(line.batchId, Math.round(val * 100));
                           }}
-                          className="input !py-1 !px-1.5 text-center font-mono text-xs w-16"
+                          className="input !py-1 !px-1 text-center font-mono text-xs w-14"
                           placeholder="0%"
                         />
                       </td>

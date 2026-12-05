@@ -509,7 +509,7 @@ export function RetailPosTerminal() {
         <LiveKeybar />
       </div>
 
-      <div className="w-full lg:w-80 flex flex-col space-y-3 shrink-0 lg:h-full lg:min-h-0">
+      <div className="w-full lg:w-72 xl:w-80 flex flex-col space-y-3 shrink-0 lg:h-full lg:min-h-0">
         <div className="shrink-0">
           <CustomerPicker customer={state.customer} dataSource={ds} onSelectCustomer={(c) => dispatch({ type: "SET_CUSTOMER", payload: c })} onCustomerRedeemableLoaded={(pts, val) => dispatch({ type: "SET_CUSTOMER_REDEEMABLE", payload: { redeemablePoints: pts, redeemableValuePaise: val } })} />
         </div>
