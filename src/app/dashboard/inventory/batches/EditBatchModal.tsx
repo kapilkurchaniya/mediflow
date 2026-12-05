@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Edit2, X, Check, Loader2, AlertCircle, ShieldAlert, Trash2 } from "lucide-react";
 import { updateBatch, removeOrRecallBatchStock } from "@/app/actions/stock";
+import { CompositionPicker } from "@/app/components/CompositionPicker";
 import { useRouter } from "next/navigation";
 
 export interface BatchEditData {
@@ -16,6 +17,7 @@ export interface BatchEditData {
   qtyOnHand: number;
   status: string;
   medicineName: string;
+  genericName?: string | null;
   unitsPerPack?: number;
   packUnit?: string;
   looseUnit?: string;
@@ -39,6 +41,7 @@ export function EditBatchButton({
 
   const [batchNo, setBatchNo] = useState(batch.batchNo);
   const [expiryDate, setExpiryDate] = useState(batch.expiryDate);
+  const [genericName, setGenericName] = useState(batch.genericName || "");
   const [status, setStatus] = useState<"active" | "hold">(batch.status === "hold" ? "hold" : "active");
   const rawPtr = batch.purchaseRate ?? 0;
   const [purchaseRate, setPurchaseRate] = useState(
@@ -89,6 +92,7 @@ export function EditBatchButton({
   const handleOpen = () => {
     setBatchNo(batch.batchNo);
     setExpiryDate(batch.expiryDate);
+    setGenericName(batch.genericName || "");
     setStatus(batch.status === "hold" ? "hold" : "active");
     setPurchaseRate(
       !canViewCost
@@ -137,6 +141,7 @@ export function EditBatchButton({
     formData.append("batchId", batch.id);
     formData.append("batchNo", batchNo);
     formData.append("expiryDate", expiryDate);
+    formData.append("genericName", genericName);
     formData.append("status", status);
     if (canViewCost && purchaseRate.trim() !== "") {
       formData.append("purchaseRate", purchaseRate);
