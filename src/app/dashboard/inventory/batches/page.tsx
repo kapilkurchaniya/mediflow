@@ -303,6 +303,7 @@ export default async function BatchesPage({
                                 qtyOnHand: batch.qtyOnHand,
                                 status: batch.status,
                                 medicineName: medicine.name,
+                                genericName: medicine.genericName,
                                 unitsPerPack: medicine.unitsPerPack,
                                 packUnit: medicine.packUnit,
                                 looseUnit: medicine.looseUnit,
