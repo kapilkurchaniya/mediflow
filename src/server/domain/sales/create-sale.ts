@@ -202,6 +202,7 @@ export async function createSale(
     | {
         name: string;
         phone: string | null;
+        email: string | null;
         gstin: string | null;
         stateCode: string | null;
         creditLimit: number | null;
@@ -215,6 +216,7 @@ export async function createSale(
       .select({
         name: schema.customers.name,
         phone: schema.customers.phone,
+        email: schema.customers.email,
         gstin: schema.customers.gstin,
         stateCode: schema.customers.stateCode,
         creditLimit: schema.customers.creditLimit,
@@ -766,6 +768,12 @@ export async function createSale(
   // retried with back-off) by the worker, not inside this request.
   if (customer?.phone) {
     await queueOptional(tx, ctx.tenantId, "whatsapp.receipt", { saleId: sale.id });
+  }
+  if (customer?.email) {
+    await queueOptional(tx, ctx.tenantId, "email.send", {
+      template: "customer.receipt",
+      saleId: sale.id,
+    });
   }
 
   // Schedule refill reminders for lines with an explicit daysSupply (Q2)
