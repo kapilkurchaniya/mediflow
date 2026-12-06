@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Edit2, X, Check, Loader2, AlertCircle, Info, Sparkles, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import {
@@ -8,11 +8,13 @@ import {
   createCategory,
   createManufacturer,
   discontinueOrDeleteMedicine,
+  getTenantSaltSuggestions,
 } from "@/app/actions/inventory";
 import { enrichMedicineDetails } from "@/app/actions/ai-enrichment";
 import { scheduleRequiresRx } from "@/lib/schedule";
 import { checkCdscoBannedFdc } from "@/lib/indian-drug-catalog";
 import { CompositionPicker } from "@/app/components/CompositionPicker";
+import { useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 import { useRouter } from "next/navigation";
 import { RackSelectorField, type RackOption } from "./RackSelectorField";
 import { MEDICINE_SEGMENTS, normalizeMedicineSegment } from "@/lib/inventory/medicine-segments";
@@ -52,18 +54,44 @@ interface EditMedicineButtonProps {
   canViewCost?: boolean;
 }
 
-export function EditMedicineButton({
+export function EditMedicineButton(props: EditMedicineButtonProps) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setIsOpen(true)}
+        className="p-1.5 rounded text-ink-500 hover:text-brand-600 hover:bg-brand-50 transition-colors"
+        title="Edit medicine details & strip/loose packaging"
+        data-tooltip-title="Edit Medicine"
+        data-tooltip="Edit name, composition, strip size (units per pack), MRP, GST & schedule"
+        aria-label={`Edit ${props.medicine.name}`}
+      >
+        <Edit2 className="w-4 h-4" />
+      </button>
+
+      {isOpen && typeof document !== "undefined" && (
+        <EditMedicineDrawer {...props} onClose={() => setIsOpen(false)} />
+      )}
+    </>
+  );
+}
+
+function EditMedicineDrawer({
   medicine,
   categories,
   manufacturers,
   racks = [],
   currentRackId = null,
-  extraSalts = [],
+  extraSalts,
   canAdjustStock = false,
   canViewCost = true,
-}: EditMedicineButtonProps) {
+  onClose,
+}: EditMedicineButtonProps & { onClose: () => void }) {
+  useKeyScope("modal", true);
   const router = useRouter();
-  const [isOpen, setIsOpen] = useState(false);
+  const [fetchedSalts, setFetchedSalts] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localCategories, setLocalCategories] = useState(categories);
@@ -105,39 +133,24 @@ export function EditMedicineButton({
 
   const parsedUpp = parseInt(unitsPerPack, 10) || 1;
   const uppChanged = parsedUpp !== medicine.unitsPerPack && parsedUpp >= 1;
+  const fdcBan = useMemo(() => checkCdscoBannedFdc(name, genericName), [name, genericName]);
 
-  const handleOpen = () => {
-    setName(medicine.name);
-    setGenericName(medicine.genericName || "");
-    setCategoryId(medicine.categoryId || "");
-    setTargetSegment(normalizeMedicineSegment(medicine.targetSegment));
-    setManufacturerId(medicine.manufacturerId || "");
-    setBarcode(medicine.barcode || "");
-    setHsn(medicine.hsn || "");
-    setGstRatePct(String((medicine.gstRateBp || 500) / 100));
-    setMrp(((medicine.mrp || 0) / 100).toFixed(2));
-    setSalePrice(((medicine.salePrice || medicine.mrp || 0) / 100).toFixed(2));
-    setPurchasePrice(canViewCost ? ((medicine.purchasePrice || 0) / 100).toFixed(2) : "");
-    setPackUnit(medicine.packUnit || "strip");
-    setUnitsPerPack(String(medicine.unitsPerPack || 1));
-    setLooseUnit(medicine.looseUnit || "tablet");
-    setPackSize(medicine.packSize || "");
-    setSchedule(medicine.schedule || "none");
-    setReorderLevel(String(medicine.reorderLevel ?? 10));
-    setMaxStock(String(medicine.maxStock ?? 100));
-    setRackId(currentRackId || "");
-    setRxRequired(medicine.rxRequired);
-    setIsActive(medicine.isActive);
-    setConvertExistingBatches(false);
-    setLocalCategories(categories);
-    setLocalManufacturers(manufacturers);
-    setShowNewCat(false);
-    setNewCatName("");
-    setEnrichNote(null);
-    setShowDangerZone(false);
-    setError(null);
-    setIsOpen(true);
-  };
+  useEffect(() => {
+    if (extraSalts !== undefined) return;
+    getTenantSaltSuggestions()
+      .then(setFetchedSalts)
+      .catch(() => {});
+  }, [extraSalts]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !isSubmitting && !isDiscontinuing) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSubmitting, isDiscontinuing, onClose]);
 
   const handleAddInlineCategory = async () => {
     const trimmed = newCatName.trim();
@@ -242,7 +255,7 @@ export function EditMedicineButton({
         setIsDiscontinuing(false);
       } else {
         setIsDiscontinuing(false);
-        setIsOpen(false);
+        onClose();
         router.refresh();
       }
     } catch (err: unknown) {
@@ -289,8 +302,8 @@ export function EditMedicineButton({
         setError(res.error);
         setIsSubmitting(false);
       } else {
-        setIsOpen(false);
         setIsSubmitting(false);
+        onClose();
         router.refresh();
       }
     } catch (err: unknown) {
@@ -299,30 +312,19 @@ export function EditMedicineButton({
     }
   };
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={handleOpen}
-        className="p-1.5 rounded text-ink-500 hover:text-brand-600 hover:bg-brand-50 transition-colors"
-        title="Edit medicine details & strip/loose packaging"
-        data-tooltip-title="Edit Medicine"
-        data-tooltip="Edit name, composition, strip size (units per pack), MRP, GST & schedule"
-        aria-label={`Edit ${medicine.name}`}
-      >
-        <Edit2 className="w-4 h-4" />
-      </button>
-
-      {isOpen &&
-        typeof document !== "undefined" &&
-        createPortal(
+  return createPortal(
           <div
-            className="fixed inset-0 z-[60] flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+            className="fixed inset-0 z-[60] flex justify-end bg-black/50 animate-in fade-in duration-150"
             onClick={(e) => {
-              if (e.target === e.currentTarget && !isSubmitting) setIsOpen(false);
+              if (e.target === e.currentTarget && !isSubmitting) onClose();
             }}
           >
-            <div className="bg-white w-full max-w-xl h-full flex flex-col shadow-2xl border-l border-ink-200 text-left">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Edit ${medicine.name}`}
+              className="bg-white w-full max-w-xl h-full flex flex-col shadow-2xl border-l border-ink-200 text-left"
+            >
               <div className="flex items-center justify-between gap-2 border-b border-ink-150 px-5 py-4 shrink-0">
                 <div className="min-w-0">
                 <h3 className="text-base font-bold text-ink-900">Edit Medicine</h3>
@@ -341,7 +343,7 @@ export function EditMedicineButton({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={onClose}
                   className="rounded-md p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
                   aria-label="Close"
                 >
@@ -364,29 +366,25 @@ export function EditMedicineButton({
                     <span>{enrichNote}</span>
                   </div>
                 )}
-                {(() => {
-                  const ban = checkCdscoBannedFdc(name, genericName);
-                  if (!ban.isBanned) return null;
-                  return (
-                    <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-3 text-xs text-rose-900 space-y-1.5">
-                      <div className="flex items-start gap-2 font-bold">
-                        <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                        <span>CDSCO Banned FDC Warning ({ban.notificationRef})</span>
-                      </div>
-                      <p className="text-[11.5px] text-rose-800">{ban.reason}</p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBanReason(`${ban.notificationRef}: ${ban.reason}`);
-                          setShowDangerZone(true);
-                        }}
-                        className="btn btn-xs bg-rose-600 text-white hover:bg-rose-700"
-                      >
-                        Open Ban &amp; Quarantine Controls
-                      </button>
+                {fdcBan.isBanned && (
+                  <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-3 text-xs text-rose-900 space-y-1.5">
+                    <div className="flex items-start gap-2 font-bold">
+                      <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>CDSCO Banned FDC Warning ({fdcBan.notificationRef})</span>
                     </div>
-                  );
-                })()}
+                    <p className="text-[11.5px] text-rose-800">{fdcBan.reason}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBanReason(`${fdcBan.notificationRef}: ${fdcBan.reason}`);
+                        setShowDangerZone(true);
+                      }}
+                      className="btn btn-xs bg-rose-600 text-white hover:bg-rose-700"
+                    >
+                      Open Ban &amp; Quarantine Controls
+                    </button>
+                  </div>
+                )}
 
                 <div className="space-y-3">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-400">Identification</h4>
@@ -408,7 +406,8 @@ export function EditMedicineButton({
                       value={genericName}
                       onChange={setGenericName}
                       medicineName={name}
-                      extraSalts={extraSalts}
+                      extraSalts={extraSalts ?? fetchedSalts}
+                      hideFdcWarning={fdcBan.isBanned}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
@@ -826,7 +825,7 @@ export function EditMedicineButton({
               <div className="flex items-center justify-end gap-2 border-t border-ink-150 bg-ink-50/70 px-5 py-3.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={onClose}
                   className="btn btn-ghost btn-sm"
                   disabled={isSubmitting}
                 >
@@ -840,9 +839,7 @@ export function EditMedicineButton({
             </form>
           </div>
         </div>,
-          document.body
-        )}
-    </>
+    document.body,
   );
 }
 

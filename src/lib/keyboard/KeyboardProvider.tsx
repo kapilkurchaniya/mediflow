@@ -32,13 +32,12 @@ interface KeyboardContextValue {
   profile: ShortcutProfile;
   isMac: boolean;
   permissions: ReadonlySet<string>;
-  /** Scopes currently mounted (for the cheat sheet and keybar). */
-  activeScopes: readonly ActiveScope[];
   pushScope: (scope: ShortcutScope) => () => void;
   addHandler: (id: string, handler: React.RefObject<KeyHandler>) => () => void;
 }
 
 const KeyboardContext = createContext<KeyboardContextValue | null>(null);
+const ActiveScopesContext = createContext<readonly ActiveScope[]>([]);
 
 function subscribeNothing() {
   return () => {};
@@ -146,11 +145,17 @@ export function KeyboardProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ profile, isMac, permissions, activeScopes, pushScope, addHandler }),
-    [profile, isMac, permissions, activeScopes, pushScope, addHandler],
+    () => ({ profile, isMac, permissions, pushScope, addHandler }),
+    [profile, isMac, permissions, pushScope, addHandler],
   );
 
-  return <KeyboardContext.Provider value={value}>{children}</KeyboardContext.Provider>;
+  return (
+    <KeyboardContext.Provider value={value}>
+      <ActiveScopesContext.Provider value={activeScopes}>
+        {children}
+      </ActiveScopesContext.Provider>
+    </KeyboardContext.Provider>
+  );
 }
 
 function useKeyboardContext(): KeyboardContextValue {
@@ -187,6 +192,7 @@ export function useKeyAction(actionId: string, handler: KeyHandler, enabled = tr
 /** Profile, platform and active scopes, plus helpers to show key labels. */
 export function useKeyboard() {
   const ctx = useKeyboardContext();
+  const activeScopes = useContext(ActiveScopesContext);
   const { profile, isMac } = ctx;
   /** All key labels of an action in the given (default: active) profile, e.g. ["F10", "End"]. */
   const labelsFor = useCallback(
@@ -197,10 +203,18 @@ export function useKeyboard() {
     },
     [profile, isMac],
   );
-  return { ...ctx, labelsFor };
+  return useMemo(
+    () => ({ ...ctx, activeScopes, labelsFor }),
+    [ctx, activeScopes, labelsFor],
+  );
 }
 
 /** Like useKeyboard, but returns null outside a provider (for components also used elsewhere). */
 export function useOptionalKeyboard() {
-  return useContext(KeyboardContext);
+  const ctx = useContext(KeyboardContext);
+  const activeScopes = useContext(ActiveScopesContext);
+  return useMemo(
+    () => (ctx ? { ...ctx, activeScopes } : null),
+    [ctx, activeScopes],
+  );
 }
