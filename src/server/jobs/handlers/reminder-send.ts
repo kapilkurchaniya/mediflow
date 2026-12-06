@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { WhatsAppService } from "@/server/domain/whatsapp";
 import { getSmsProvider } from "@/server/domain/sms";
 import { ConsentService } from "@/server/domain/privacy";
+import { sendEmail } from "@/server/email/mailer";
+import { buildRefillReminderEmail } from "@/server/email/templates";
 
 export async function handleReminderSend(event: {
   tenantId: string;
@@ -36,7 +38,36 @@ export async function handleReminderSend(event: {
     }
   }
 
-  if (reminder.channel === "whatsapp") {
+  if (reminder.channel === "email") {
+    if (!reminder.customerId) return;
+    const [[cust], storeRows] = await Promise.all([
+      db
+        .select({ name: schema.customers.name, email: schema.customers.email })
+        .from(schema.customers)
+        .where(eq(schema.customers.id, reminder.customerId))
+        .limit(1),
+      reminder.storeId
+        ? db
+            .select({ name: schema.stores.name, phone: schema.stores.phone })
+            .from(schema.stores)
+            .where(eq(schema.stores.id, reminder.storeId))
+            .limit(1)
+        : Promise.resolve([]),
+    ]);
+    const toEmail = cust?.email?.trim();
+    if (!toEmail) return;
+    const rendered = buildRefillReminderEmail({
+      customerName: cust?.name || reminder.customerName || "Customer",
+      storeName: storeRows[0]?.name || "MediFlow Pharmacy",
+      storePhone: storeRows[0]?.phone,
+      reminderType: reminder.type,
+      message: reminder.message,
+    });
+    const emailRes = await sendEmail({ to: toEmail, ...rendered });
+    if (emailRes.mode === "smtp" && !emailRes.sent) {
+      throw new Error(emailRes.error || "Email reminder dispatch failed");
+    }
+  } else if (reminder.channel === "whatsapp") {
     const res = await WhatsAppService.sendMessage({
       tenantId: event.tenantId,
       customerPhone: reminder.customerPhone,
