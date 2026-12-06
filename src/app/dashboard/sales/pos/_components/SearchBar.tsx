@@ -39,6 +39,12 @@ export function SearchBar({
   const [unavailableNotice, setUnavailableNotice] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const searchSeqRef = useRef(0);
+  const onSelectBatchRef = useRef(onSelectBatch);
+  const playSoundRef = useRef(playSound);
+  useEffect(() => {
+    onSelectBatchRef.current = onSelectBatch;
+    playSoundRef.current = playSound;
+  });
 
   useEffect(() => {
     const onBarcodeMiss = (ev: Event) => {
@@ -102,8 +108,8 @@ export function SearchBar({
                 (b) => b.batchNo.toLowerCase() === parsedPack.batchNo?.toLowerCase(),
               ) ?? items[0].batches[0])
             : items[0].batches[0];
-          onSelectBatch(items[0].medicine, matchedBatch, items[0].batches);
-          playSound("beep");
+          onSelectBatchRef.current(items[0].medicine, matchedBatch, items[0].batches);
+          playSoundRef.current("beep");
           setQuery("");
           setResults([]);
         }
@@ -116,7 +122,7 @@ export function SearchBar({
         }
       }
     },
-    [dataSource, onSelectBatch, playSound]
+    [dataSource]
   );
 
   const handleSubmit = (e: FormEvent) => {
@@ -227,7 +233,7 @@ export function SearchBar({
             if (unavailableNotice) setUnavailableNotice(null);
           }}
           onKeyDown={handleInputKeyDown}
-          className="input pl-10 pr-24 py-2.5 text-[15px] font-medium"
+          className="input !h-11 pl-10 !pr-28 !py-2 text-[15px] font-medium"
           placeholder="Insert / F3 / : Search medicine, generic composition or scan barcode..."
           autoComplete="off"
         />
