@@ -6,6 +6,8 @@ import { requirePermission } from "@/server/rbac";
 import { protectedAction } from "@/server/action";
 import { revalidatePath } from "next/cache";
 import { PENDING_SUPPLIER_PLACEHOLDER_NAME } from "@/lib/pending-supplier";
+import { enqueue } from "@/server/jobs/outbox";
+import { buildSupplierClaimEmail } from "@/server/email/templates";
 import {
   createPurchaseReturn,
   CreatePurchaseReturnSchema,
@@ -25,6 +27,40 @@ export const createPurchaseReturnAction = protectedAction("purchase.return")
     const returnRecord = await db.transaction(async (tx) => {
       return createPurchaseReturn(tx, ctx, parsedInput);
     });
+
+    try {
+      const detail = await getPurchaseReturnById(db, ctx.tenantId, ctx.storeId, returnRecord.id);
+      if (detail?.supplierId) {
+        const [[supplier], [store]] = await Promise.all([
+          db
+            .select({ name: schema.suppliers.name, email: schema.suppliers.email })
+            .from(schema.suppliers)
+            .where(and(eq(schema.suppliers.id, detail.supplierId), eq(schema.suppliers.tenantId, ctx.tenantId)))
+            .limit(1),
+          db
+            .select({ name: schema.stores.name, gstin: schema.stores.gstin })
+            .from(schema.stores)
+            .where(eq(schema.stores.id, ctx.storeId))
+            .limit(1),
+        ]);
+        const toEmail = supplier?.email?.trim();
+        if (toEmail) {
+          const rendered = buildSupplierClaimEmail({
+            kind: "purchase_return",
+            supplierName: supplier?.name || detail.supplierName || "Supplier",
+            storeName: store?.name || "MediFlow Pharmacy",
+            storeGstin: store?.gstin,
+            documentNo: returnRecord.returnNo,
+            totalPaise: detail.totalAmount ?? 0,
+            itemCount: detail.items.length,
+            notes: detail.reason,
+          });
+          await enqueue(db, ctx.tenantId, "email.send", { to: toEmail, ...rendered });
+        }
+      }
+    } catch {
+      // Email failure should not block purchase return
+    }
 
     revalidatePath("/dashboard/purchases/returns");
     revalidatePath("/dashboard/purchases/expiry-returns");
