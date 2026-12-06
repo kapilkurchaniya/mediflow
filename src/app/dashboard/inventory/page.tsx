@@ -4,6 +4,7 @@ import {
   getCategories,
   getManufacturers,
   getStoreStockTotalsByMedicine,
+  getTenantSaltSuggestions,
   type MedicinePackFilter,
   type MedicineStatusFilter,
 } from "@/app/actions/inventory";
@@ -60,13 +61,14 @@ export default async function InventoryPage({
   const PAGE_SIZE = 50;
   const offset = (page - 1) * PAGE_SIZE;
 
-  const [items, counts, racks, categories, manufacturers] =
+  const [items, counts, racks, categories, manufacturers, extraSalts] =
     await Promise.all([
       getMedicines(q, PAGE_SIZE, offset, packFilter, statusFilter, filterOpts),
       getMedicinesCounts(q, packFilter, statusFilter, filterOpts),
       getRacks(),
       getCategories(),
       canManage ? getManufacturers() : Promise.resolve([]),
+      canManage ? getTenantSaltSuggestions() : Promise.resolve([]),
     ]);
 
   const {
@@ -295,6 +297,7 @@ export default async function InventoryPage({
                               manufacturers={manufacturers}
                               racks={racks}
                               currentRackId={branchSettings?.rackId ?? null}
+                              extraSalts={extraSalts}
                               canAdjustStock={canAdjust}
                               canViewCost={allowCost}
                             />
