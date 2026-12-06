@@ -276,7 +276,7 @@ export function CartTable({
                                 const v = parseInt(e.target.value, 10);
                                 onUpdateDaysSupply(line.batchId, Number.isFinite(v) && v > 0 ? v : undefined);
                               }}
-                              className="input !py-0 !px-1.5 w-14 text-center font-mono text-[10.5px]"
+                              className="input !h-6 !py-0 !px-1.5 w-14 text-center font-mono text-[10.5px]"
                             />
                           </div>
                         )}
@@ -284,7 +284,7 @@ export function CartTable({
                       <td>
                         <div className="flex items-center gap-1">
                           {line.availableBatches && line.availableBatches.length > 1 ? (
-                            <select value={line.batchId} onChange={(e) => handleBatchSelect(line, e.target.value)} className="select !py-0.5 !px-1.5 !text-[11px] !font-mono font-semibold">
+                            <select value={line.batchId} onChange={(e) => handleBatchSelect(line, e.target.value)} className="select !h-7 !py-0 !pl-1.5 !pr-7 !text-[11px] !font-mono font-semibold max-w-[160px]">
                               {line.availableBatches.map((b) => (
                                 <option key={b.id} value={b.id}>{b.batchNo} (Exp {b.expiryDate}, Stk: {b.qtyOnHand})</option>
                               ))}
@@ -302,7 +302,7 @@ export function CartTable({
                           data-cart-input="pack"
                           value={line.packQty === 0 && line.looseQty > 0 ? "" : line.packQty}
                           onChange={(e) => onUpdatePackQty(line.batchId, parseInt(e.target.value, 10) || 0)}
-                          className="input !py-1 !px-1.5 text-center font-mono font-bold text-xs w-14"
+                          className="input !h-7 !py-0.5 !px-1.5 text-center font-mono font-bold text-xs w-14"
                         />
                         <div className="text-[9.5px] text-ink-400 font-mono mt-0.5">{line.packUnit || "strip"}</div>
                       </td>
@@ -315,7 +315,7 @@ export function CartTable({
                               data-cart-input="loose"
                               value={line.looseQty === 0 ? "" : line.looseQty}
                               onChange={(e) => onUpdateLooseQty(line.batchId, parseInt(e.target.value, 10) || 0)}
-                              className="input !py-1 !px-1.5 text-center font-mono font-bold text-xs w-14"
+                              className="input !h-7 !py-0.5 !px-1.5 text-center font-mono font-bold text-xs w-14"
                               placeholder="0"
                             />
                             <span className="text-[9.5px] text-ink-400 font-mono mt-0.5">1×{line.unitsPerPack} {line.looseUnit || "tab"}</span>
@@ -361,7 +361,7 @@ export function CartTable({
                             const val = parseFloat(e.target.value) || 0;
                             onUpdateDiscount(line.batchId, Math.round(val * 100));
                           }}
-                          className="input !py-1 !px-1 text-center font-mono text-xs w-14"
+                          className="input !h-7 !py-0.5 !px-1 text-center font-mono text-xs w-14"
                           placeholder="0%"
                         />
                       </td>

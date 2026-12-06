@@ -60,7 +60,7 @@ export function usePosShortcuts(handlers: ShortcutHandlers) {
   });
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") escRef.current?.();
+      if (e.key === "Escape" && !e.defaultPrevented) escRef.current?.();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
