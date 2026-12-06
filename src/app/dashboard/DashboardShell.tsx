@@ -52,6 +52,8 @@ function DashboardShellContent({
   const {
     mobileOpen,
     setMobileOpen,
+    commandOpen,
+    shortcutsOpen,
     calculatorOpen,
     setCalculatorOpen,
     currentStore,
@@ -129,7 +131,7 @@ function DashboardShellContent({
         >
           <div
             className={clsx(
-              "mx-auto w-full transition-[max-width,padding] duration-150 print:p-0 print:m-0 print:max-w-none",
+              "mx-auto w-full print:p-0 print:m-0 print:max-w-none",
               isPosTerminal
                 ? "max-w-none p-0"
                 : "max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
@@ -148,10 +150,10 @@ function DashboardShellContent({
       )}
 
       {/* Global Command Palette (Cmd+K) */}
-      <CommandPalette />
+      {commandOpen && <CommandPalette />}
 
       {/* Keyboard Shortcuts Cheat Sheet Modal */}
-      <ShortcutsModal />
+      {shortcutsOpen && <ShortcutsModal />}
 
       {/* Floating Counter Calculator (F12 / Alt+F12) */}
       {calculatorOpen && (

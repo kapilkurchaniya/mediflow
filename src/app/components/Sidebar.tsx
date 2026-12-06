@@ -79,7 +79,7 @@ export function Sidebar({
   return (
     <aside
       className={clsx(
-        "flex flex-col border-r border-ink-200/50 bg-white/60 backdrop-blur-2xl transition-[width] duration-200 print:hidden select-none",
+        "flex flex-col border-r border-ink-200/70 bg-white transition-[width] duration-200 print:hidden select-none",
         isMobile
           ? "w-full h-full"
           : isCollapsed

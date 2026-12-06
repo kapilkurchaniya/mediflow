@@ -73,7 +73,6 @@
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
   }
   body {
     @apply bg-background text-foreground font-sans text-[14px] leading-normal;
@@ -184,7 +183,7 @@
   /* ---------- Sticky Data Table ---------- */
   .data-table-sticky { @apply relative border-separate border-spacing-0; }
   .data-table-sticky thead th {
-    @apply sticky top-0 z-20 bg-ink-50/95 backdrop-blur-xs;
+    @apply sticky top-0 z-20 bg-ink-50;
   }
   .data-table-sticky thead th:first-child {
     @apply sticky left-0 top-0 z-30 bg-ink-50 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)];
@@ -193,25 +192,16 @@
     @apply sticky left-0 z-10 bg-white shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)];
   }
   .data-table-sticky tbody tr:hover td:first-child {
-    @apply bg-ink-50/70;
+    @apply bg-ink-50;
   }
 
-  /* ---------- Table Horizontal Scroll Container with Cue Shadows ---------- */
+  /* ---------- Table Horizontal Scroll Container ---------- */
   .table-scroll-container {
     position: relative;
     width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    background-image:
-      linear-gradient(to right, white, white),
-      linear-gradient(to right, white, white),
-      linear-gradient(to right, rgba(20, 23, 29, 0.08), rgba(255, 255, 255, 0)),
-      linear-gradient(to left, rgba(20, 23, 29, 0.08), rgba(255, 255, 255, 0));
-    background-position: left center, right center, left center, right center;
-    background-repeat: no-repeat;
     background-color: white;
-    background-size: 24px 100%, 24px 100%, 12px 100%, 12px 100%;
-    background-attachment: local, local, scroll, scroll;
   }
 
   /* ---------- Badges ---------- */

@@ -1,10 +1,13 @@
 "use server";
 
 import { z } from "zod";
-import { db } from "@/server/db";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/server/db";
 import { revalidatePath } from "next/cache";
 import { protectedAction } from "@/server/action";
 import { requirePermission } from "@/server/rbac";
+import { enqueue } from "@/server/jobs/outbox";
+import { buildPurchaseOrderEmail } from "@/server/email/templates";
 import {
   CreatePurchaseOrderSchema,
   createPurchaseOrder,
@@ -60,13 +63,57 @@ export const approvePurchaseOrderAction = protectedAction("purchase.approve")
     return result;
   });
 
-/** Action: Mark Purchase Order as Sent */
+/** Action: Mark Purchase Order as Sent (and email supplier if email is on file) */
 export const markPurchaseOrderSentAction = protectedAction("purchase.create")
   .schema(z.object({ poId: z.string().uuid() }))
   .action(async ({ parsedInput, ctx }) => {
     const result = await db.transaction(async (tx) => {
       return markPurchaseOrderSent(tx, ctx, parsedInput.poId);
     });
+
+    try {
+      const po = await getPurchaseOrderById(db, ctx.tenantId, parsedInput.poId);
+      const supplierEmail = po?.supplierEmail?.trim();
+      if (po && supplierEmail) {
+        const [store] = await db
+          .select({ name: schema.stores.name, gstin: schema.stores.gstin, address: schema.stores.address })
+          .from(schema.stores)
+          .where(eq(schema.stores.id, ctx.storeId))
+          .limit(1);
+
+        const items = po.items.map((it) => {
+          const qty = it.qty ?? 0;
+          const ratePaise = it.rate ?? 0;
+          return {
+            name: it.medicineName || "Medicine",
+            qty,
+            unitLabel: it.packUnit,
+            ratePaise,
+            amountPaise: qty * ratePaise,
+          };
+        });
+        const totalPaise = po.estimatedTotal || items.reduce((sum, it) => sum + it.amountPaise, 0);
+
+        const rendered = buildPurchaseOrderEmail({
+          supplierName: po.supplierName || "Supplier",
+          storeName: store?.name || "MediFlow Pharmacy",
+          storeGstin: store?.gstin,
+          storeAddress: store?.address,
+          poNumber: po.poNo,
+          expectedDate: po.expectedDate ? String(po.expectedDate) : null,
+          notes: po.notes,
+          items,
+          totalPaise,
+        });
+
+        await enqueue(db, ctx.tenantId, "email.send", {
+          to: supplierEmail,
+          ...rendered,
+        });
+      }
+    } catch {
+      // Email queuing failure should never block PO status update
+    }
 
     revalidatePOPaths(parsedInput.poId);
     return result;

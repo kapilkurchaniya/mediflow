@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Calculator, Download, FileSpreadsheet, RefreshCw, Calendar, CheckCircle2, AlertCircle, FileCode2 } from "lucide-react";
-import { getCaMonthEndPackAction, getTallyXmlExportAction } from "@/app/actions/audit-packs";
+import { Calculator, Download, FileSpreadsheet, RefreshCw, Calendar, CheckCircle2, AlertCircle, FileCode2, Mail } from "lucide-react";
+import { getCaMonthEndPackAction, getTallyXmlExportAction, emailCaPackAction } from "@/app/actions/audit-packs";
 import type { CaMonthEndPackResult } from "@/server/domain/reports/ca-pack";
 
 export function CaExportClient() {
@@ -15,6 +15,10 @@ export function CaExportClient() {
   const [salesCsv, setSalesCsv] = useState<string | null>(null);
   const [purchasesCsv, setPurchasesCsv] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [caEmail, setCaEmail] = useState("");
+  const [includeTallyInEmail, setIncludeTallyInEmail] = useState(true);
+  const [emailingCa, setEmailingCa] = useState(false);
+  const [emailNotice, setEmailNotice] = useState<string | null>(null);
 
   const handleGenerate = async () => {
     setLoading(true);
@@ -81,6 +85,13 @@ export function CaExportClient() {
         </div>
       )}
 
+      {emailNotice && (
+        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 text-emerald-800 dark:text-emerald-300 flex items-center gap-3 text-sm">
+          <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+          <span>{emailNotice}</span>
+        </div>
+      )}
+
       {/* Control Bar */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-end gap-4">
         <div>
@@ -124,6 +135,58 @@ export function CaExportClient() {
           <FileCode2 className="w-4 h-4" />
           <span>Export Tally XML (Masters + Day Book)</span>
         </button>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!caEmail.trim()) return;
+            setEmailingCa(true);
+            setError(null);
+            setEmailNotice(null);
+            const res = await emailCaPackAction({
+              email: caEmail.trim(),
+              monthString: selectedMonth,
+              includeTally: includeTallyInEmail,
+            });
+            setEmailingCa(false);
+            if (!res.success) {
+              setError(res.error || "Failed to email CA pack");
+              return;
+            }
+            setEmailNotice(
+              res.mode === "preview"
+                ? `CA pack prepared for ${caEmail.trim()} (SMTP_HOST unset — preview logged).`
+                : `CA Month-End Pack emailed to ${caEmail.trim()}.`,
+            );
+          }}
+          className="flex flex-wrap items-center gap-2 ml-auto"
+        >
+          <input
+            type="email"
+            required
+            value={caEmail}
+            onChange={(e) => setCaEmail(e.target.value)}
+            placeholder="ca@firm.in"
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm w-48"
+          />
+          <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+            <input
+              type="checkbox"
+              checked={includeTallyInEmail}
+              onChange={(e) => setIncludeTallyInEmail(e.target.checked)}
+              className="checkbox"
+            />
+            Tally XML
+          </label>
+          <button
+            type="submit"
+            disabled={emailingCa}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-50"
+          >
+            <Mail className="w-4 h-4" />
+            <span>{emailingCa ? "Emailing..." : "Email to CA"}</span>
+          </button>
+        </form>
 
         {data && (
           <div className="flex items-center gap-2">

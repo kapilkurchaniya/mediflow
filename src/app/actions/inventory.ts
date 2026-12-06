@@ -1090,40 +1090,84 @@ export async function discontinueOrDeleteMedicine(params: {
   }
 }
 
-export async function getTenantSaltSuggestions(): Promise<string[]> {
-  const auth = await checkPermission("medicine.view");
-  if (!auth.ok) return [];
-
-  const rows = await db
-    .selectDistinct({
-      genericName: schema.medicines.genericName,
-      composition: schema.medicines.composition,
-    })
-    .from(schema.medicines)
-    .where(
-      and(
-        eq(schema.medicines.tenantId, auth.ctx.tenantId),
-        or(
-          sql`${schema.medicines.genericName} IS NOT NULL`,
-          sql`${schema.medicines.composition} IS NOT NULL`
-        )
+function getCachedTenantSalts(tenantId: string): Promise<string[]> {
+  const querySalts = async (tId: string): Promise<string[]> => {
+    const rows = await db
+      .selectDistinct({
+        genericName: schema.medicines.genericName,
+        composition: schema.medicines.composition,
+      })
+      .from(schema.medicines)
+      .where(
+        and(
+          eq(schema.medicines.tenantId, tId),
+          or(
+            sql`${schema.medicines.genericName} IS NOT NULL`,
+            sql`${schema.medicines.composition} IS NOT NULL`,
+          ),
+        ),
       )
-    )
-    .limit(500);
+      .limit(500);
 
-  const seen = new Map<string, string>();
-  for (const row of rows) {
-    const raw = row.genericName || row.composition;
-    if (!raw) continue;
-    for (const chip of parseCompositionChips(raw)) {
-      const key = chip.toLowerCase();
-      if (!seen.has(key)) {
-        seen.set(key, chip);
+    const seen = new Map<string, string>();
+    for (const row of rows) {
+      const raw = row.genericName || row.composition;
+      if (!raw) continue;
+      for (const chip of parseCompositionChips(raw)) {
+        const key = chip.toLowerCase();
+        if (!seen.has(key)) {
+          seen.set(key, chip);
+        }
+        if (seen.size >= 250) break;
       }
       if (seen.size >= 250) break;
     }
-    if (seen.size >= 250) break;
-  }
 
-  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+  };
+
+  if (process.env.NODE_ENV === "test" || Boolean(process.env.VITEST)) {
+    return querySalts(tenantId);
+  }
+  try {
+    if (typeof nextCache.unstable_cache === "function") {
+      const cached = nextCache.unstable_cache(
+        querySalts,
+        ["tenant-salt-suggestions", tenantId],
+        { revalidate: 60, tags: [`tenant-salts:${tenantId}`] },
+      );
+      return cached(tenantId);
+    }
+  } catch {
+    // Fallback outside Next.js cache context
+  }
+  return querySalts(tenantId);
+}
+
+export async function getTenantSaltSuggestions(): Promise<string[]> {
+  const auth = await checkPermission("medicine.view");
+  if (!auth.ok) return [];
+  return getCachedTenantSalts(auth.ctx.tenantId);
+}
+
+export async function getMedicinesForPicker() {
+  const ctx = await requirePermission("medicine.view");
+  return db
+    .select({
+      id: schema.medicines.id,
+      name: schema.medicines.name,
+      genericName: schema.medicines.genericName,
+      unit: schema.medicines.unit,
+      packSize: schema.medicines.packSize,
+      unitsPerPack: schema.medicines.unitsPerPack,
+      packUnit: schema.medicines.packUnit,
+      looseUnit: schema.medicines.looseUnit,
+      purchasePrice: schema.medicines.purchasePrice,
+      mrp: schema.medicines.mrp,
+      salePrice: schema.medicines.salePrice,
+    })
+    .from(schema.medicines)
+    .where(and(eq(schema.medicines.tenantId, ctx.tenantId), eq(schema.medicines.isActive, true)))
+    .orderBy(schema.medicines.name)
+    .limit(1000);
 }

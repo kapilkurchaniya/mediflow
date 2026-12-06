@@ -4,6 +4,8 @@ import { db, schema } from "@/server/db";
 import { eq, and, desc } from "drizzle-orm";
 import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
+import { enqueue } from "@/server/jobs/outbox";
+import { buildPromiseOrderReadyEmail } from "@/server/email/templates";
 
 export async function getPromiseOrders(filters?: { status?: string }) {
   const ctx = await requirePermission("sale.view");
@@ -137,6 +139,36 @@ export async function updatePromiseOrderStatus(
         )
       )
       .returning();
+
+    if (status === "fulfilled" && updated?.customerId) {
+      try {
+        const [[cust], [store]] = await Promise.all([
+          db
+            .select({ name: schema.customers.name, email: schema.customers.email })
+            .from(schema.customers)
+            .where(eq(schema.customers.id, updated.customerId))
+            .limit(1),
+          db
+            .select({ name: schema.stores.name, phone: schema.stores.phone })
+            .from(schema.stores)
+            .where(eq(schema.stores.id, ctx.storeId))
+            .limit(1),
+        ]);
+        const toEmail = cust?.email?.trim();
+        if (toEmail) {
+          const rendered = buildPromiseOrderReadyEmail({
+            customerName: cust?.name || updated.customerName,
+            storeName: store?.name || "MediFlow Pharmacy",
+            storePhone: store?.phone,
+            medicineName: updated.medicineName,
+            qtyRequested: updated.qtyRequested,
+          });
+          await enqueue(db, ctx.tenantId, "email.send", { to: toEmail, ...rendered });
+        }
+      } catch {
+        // Email failure should not block promise order update
+      }
+    }
 
     revalidatePath("/dashboard/sales/promise-orders");
     return { success: true, order: updated };

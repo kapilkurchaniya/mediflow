@@ -358,223 +358,215 @@ const COLUMN_DICTIONARY: Record<string, { title: string; description: string }> 
   patient: { title: "Patient / Customer", description: "Person for whom the scheduled medicine was prescribed and dispensed." },
 };
 
-function inferElementTooltip(target: HTMLElement): {
+const TOOLTIP_CANDIDATE_SELECTOR =
+  '[data-tooltip], [data-original-title], [title], a[href], th, button, [role="button"], [role="tab"], input, select, textarea';
+
+function inferElementTooltip(el: HTMLElement): {
   element: HTMLElement;
   title?: string;
   description: string;
   shortcut?: string;
   placement?: TooltipPlacement;
 } | null {
-  // Walk up from target to find the nearest meaningful interactive or annotated node
-  let el: HTMLElement | null = target;
-  while (el && el !== document.body) {
-    // Skip elements inside the tooltip portal itself
-    if (el.dataset.tooltipPortal === "true") return null;
+  if (el.closest('[data-tooltip-portal="true"]')) return null;
 
-    // 1. Convert native `title` attribute to `data-original-title` so browser native tooltip never conflicts
-    if (el.hasAttribute("title")) {
-      const rawTitle = el.getAttribute("title")?.trim();
-      if (rawTitle) {
-        el.setAttribute("data-original-title", rawTitle);
-      }
-      el.removeAttribute("title");
+  // 1. Convert native `title` attribute to `data-original-title` so browser native tooltip never conflicts
+  if (el.hasAttribute("title")) {
+    const rawTitle = el.getAttribute("title")?.trim();
+    if (rawTitle) {
+      el.setAttribute("data-original-title", rawTitle);
     }
+    el.removeAttribute("title");
+  }
 
-    // 2. Explicit `data-tooltip` attribute
-    const explicit = el.dataset.tooltip?.trim();
-    if (explicit) {
+  // 2. Explicit `data-tooltip` attribute
+  const explicit = el.dataset.tooltip?.trim();
+  if (explicit) {
+    return {
+      element: el,
+      title: el.dataset.tooltipTitle?.trim() || undefined,
+      description: explicit,
+      shortcut: el.dataset.tooltipShortcut?.trim() || undefined,
+      placement: (el.dataset.tooltipPlacement as TooltipPlacement) || undefined,
+    };
+  }
+
+  // 3. Saved `data-original-title`
+  const origTitle = el.getAttribute("data-original-title")?.trim();
+  if (origTitle) {
+    return {
+      element: el,
+      description: origTitle,
+      placement: (el.dataset.tooltipPlacement as TooltipPlacement) || undefined,
+    };
+  }
+
+  // 4. Anchor links (<a href="...">) -> match against route catalog or text
+  if (el.tagName === "A") {
+    const href = el.getAttribute("href") || "";
+    const routeMeta = matchRouteMeta(href);
+    if (routeMeta) {
       return {
         element: el,
-        title: el.dataset.tooltipTitle?.trim() || undefined,
-        description: explicit,
-        shortcut: el.dataset.tooltipShortcut?.trim() || undefined,
-        placement: (el.dataset.tooltipPlacement as TooltipPlacement) || undefined,
+        title: routeMeta.title,
+        description: routeMeta.description,
+        shortcut: routeMeta.shortcut,
       };
     }
-
-    // 3. Saved `data-original-title`
-    const origTitle = el.getAttribute("data-original-title")?.trim();
-    if (origTitle) {
+    const label = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
+    if (label && label.length <= 60) {
       return {
         element: el,
-        description: origTitle,
-        placement: (el.dataset.tooltipPlacement as TooltipPlacement) || undefined,
+        description: `Navigate to ${label}`,
       };
     }
+  }
 
-    // 4. Anchor links (<a href="...">) -> match against route catalog or text
-    if (el.tagName === "A") {
-      const href = el.getAttribute("href") || "";
-      const routeMeta = matchRouteMeta(href);
-      if (routeMeta) {
+  // 5. Table Headers (<th>) -> explain pharmacy / financial column meaning
+  if (el.tagName === "TH") {
+    const colText = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const cleanCol = colText.replace(/[^a-z0-9 /]/g, "").trim();
+    const match = COLUMN_DICTIONARY[cleanCol] || COLUMN_DICTIONARY[colText];
+    if (match) {
+      return {
+        element: el,
+        title: match.title,
+        description: match.description,
+        placement: "top",
+      };
+    }
+    if (colText && colText.length >= 2 && colText.length <= 40) {
+      return {
+        element: el,
+        title: (el.textContent || "").trim(),
+        description: `Column showing ${(el.textContent || "").trim().toLowerCase()} for each record in this table.`,
+        placement: "top",
+      };
+    }
+  }
+
+  // 6. Buttons & role="button" / role="tab"
+  if (
+    el.tagName === "BUTTON" ||
+    el.getAttribute("role") === "button" ||
+    el.getAttribute("role") === "tab"
+  ) {
+    const ariaLabel = el.getAttribute("aria-label")?.trim();
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    const label = ariaLabel || text;
+    if (label) {
+      const lower = label.toLowerCase();
+      if (lower.includes("ocr") || lower.includes("scan")) {
         return {
           element: el,
-          title: routeMeta.title,
-          description: routeMeta.description,
-          shortcut: routeMeta.shortcut,
+          title: label.length <= 40 ? label : "AI OCR Scan",
+          description: "Upload a PDF or photo to extract structured medicine, supplier, or bill layout data using Gemini OCR.",
         };
       }
-      const label = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
-      if (label && label.length <= 60) {
+      if (lower.includes("whatsapp")) {
         return {
           element: el,
-          description: `Navigate to ${label}`,
+          title: label.length <= 40 ? label : "Send via WhatsApp",
+          description: "Open WhatsApp with a pre-filled invoice summary, payment link, or refill reminder for this customer.",
+        };
+      }
+      if (lower.includes("export") || lower.includes("download") || lower.includes("csv")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Export Data",
+          description: "Download the currently filtered records as a file for offline analysis or accounting.",
+        };
+      }
+      if (lower.includes("print")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Print Document",
+          description: "Format and send this document to your thermal receipt or A4 laser printer.",
+        };
+      }
+      if (lower.includes("save") || lower.includes("submit") || lower.includes("update") || lower.includes("post")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Save & Commit",
+          description: "Validate and save these changes to the store database.",
+        };
+      }
+      if (lower.includes("delete") || lower.includes("remove") || lower.includes("revoke") || lower.includes("cancel")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Cancel / Remove",
+          description: "Cancel or remove this item. Statutory posted entries remain traceable in the audit log.",
+        };
+      }
+      if (lower.includes("filter") || lower.includes("search") || lower.includes("find")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Filter Records",
+          description: "Narrow down the displayed records using the selected criteria.",
+        };
+      }
+      if (lower.includes("reconcile")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Reconcile Records",
+          description: "Match and verify internal ERP entries against external statements or physical counts.",
+        };
+      }
+      if (lower.includes("approve") || lower.includes("verify")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Verify & Approve",
+          description: "Confirm regulatory or managerial approval for this record.",
+        };
+      }
+      if (el.getAttribute("role") === "tab") {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Switch View",
+          description: `Switch view to ${label}.`,
+        };
+      }
+      if (ariaLabel && !text) {
+        return {
+          element: el,
+          description: ariaLabel,
+        };
+      }
+      if (label.length >= 2 && label.length <= 48) {
+        return {
+          element: el,
+          description: `Action: ${label}`,
         };
       }
     }
+  }
 
-    // 5. Table Headers (<th>) -> explain pharmacy / financial column meaning
-    if (el.tagName === "TH") {
-      const colText = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
-      const cleanCol = colText.replace(/[^a-z0-9 /]/g, "").trim();
-      const match = COLUMN_DICTIONARY[cleanCol] || COLUMN_DICTIONARY[colText];
-      if (match) {
-        return {
-          element: el,
-          title: match.title,
-          description: match.description,
-          placement: "top",
-        };
-      }
-      if (colText && colText.length >= 2 && colText.length <= 40) {
-        return {
-          element: el,
-          title: (el.textContent || "").trim(),
-          description: `Column showing ${(el.textContent || "").trim().toLowerCase()} for each record in this table.`,
-          placement: "top",
-        };
-      }
+  // 7. Form inputs / selects with placeholders or labels
+  if (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA") {
+    const inputEl = el as HTMLInputElement;
+    if (inputEl.type === "hidden") return null;
+    const parentLabel = el.closest("label");
+    let labelText = parentLabel ? (parentLabel.textContent || "").replace(/\*/g, "").trim() : "";
+    if (!labelText && inputEl.id) {
+      const lbl = document.querySelector(`label[for="${CSS.escape(inputEl.id)}"]`);
+      if (lbl) labelText = (lbl.textContent || "").replace(/\*/g, "").trim();
     }
+    const placeholder = inputEl.getAttribute("placeholder")?.trim();
+    const aria = inputEl.getAttribute("aria-label")?.trim();
 
-    // 6. Buttons & role="button" / role="tab"
-    if (
-      el.tagName === "BUTTON" ||
-      el.getAttribute("role") === "button" ||
-      el.getAttribute("role") === "tab"
-    ) {
-      const ariaLabel = el.getAttribute("aria-label")?.trim();
-      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
-      const label = ariaLabel || text;
-      if (label) {
-        const lower = label.toLowerCase();
-        if (lower.includes("ocr") || lower.includes("scan")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "AI OCR Scan",
-            description: "Upload a PDF or photo to extract structured medicine, supplier, or bill layout data using Gemini OCR.",
-          };
-        }
-        if (lower.includes("whatsapp")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Send via WhatsApp",
-            description: "Open WhatsApp with a pre-filled invoice summary, payment link, or refill reminder for this customer.",
-          };
-        }
-        if (lower.includes("export") || lower.includes("download") || lower.includes("csv")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Export Data",
-            description: "Download the currently filtered records as a file for offline analysis or accounting.",
-          };
-        }
-        if (lower.includes("print")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Print Document",
-            description: "Format and send this document to your thermal receipt or A4 laser printer.",
-          };
-        }
-        if (lower.includes("save") || lower.includes("submit") || lower.includes("update") || lower.includes("post")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Save & Commit",
-            description: "Validate and save these changes to the store database.",
-          };
-        }
-        if (lower.includes("delete") || lower.includes("remove") || lower.includes("revoke") || lower.includes("cancel")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Cancel / Remove",
-            description: "Cancel or remove this item. Statutory posted entries remain traceable in the audit log.",
-          };
-        }
-        if (lower.includes("filter") || lower.includes("search") || lower.includes("find")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Filter Records",
-            description: "Narrow down the displayed records using the selected criteria.",
-          };
-        }
-        if (lower.includes("reconcile")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Reconcile Records",
-            description: "Match and verify internal ERP entries against external statements or physical counts.",
-          };
-        }
-        if (lower.includes("approve") || lower.includes("verify")) {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Verify & Approve",
-            description: "Confirm regulatory or managerial approval for this record.",
-          };
-        }
-        if (el.getAttribute("role") === "tab") {
-          return {
-            element: el,
-            title: label.length <= 40 ? label : "Switch View",
-            description: `Switch view to ${label}.`,
-          };
-        }
-        if (ariaLabel && !text) {
-          return {
-            element: el,
-            description: ariaLabel,
-          };
-        }
-        if (label.length >= 2 && label.length <= 48) {
-          return {
-            element: el,
-            description: `Action: ${label}`,
-          };
-        }
-      }
+    if (labelText || aria || placeholder) {
+      const isToggle = inputEl.type === "checkbox" || inputEl.type === "radio";
+      return {
+        element: el,
+        title: labelText || aria || undefined,
+        description: placeholder
+          ? `${labelText ? `${labelText} — ` : ""}${placeholder}`
+          : isToggle
+          ? `${inputEl.type === "radio" ? "Select option" : "Toggle option"}: ${labelText || aria || "setting"}.`
+          : `Enter or select ${(labelText || aria || "value").toLowerCase()}.`,
+        placement: "top",
+      };
     }
-
-    // 7. Form inputs / selects with placeholders or labels
-    if (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA") {
-      const inputEl = el as HTMLInputElement;
-      if (inputEl.type === "hidden") return null;
-      const id = inputEl.id;
-      let labelText = "";
-      if (id) {
-        const lbl = document.querySelector(`label[for="${CSS.escape(id)}"]`);
-        if (lbl) labelText = (lbl.textContent || "").replace(/\*/g, "").trim();
-      }
-      if (!labelText) {
-        const parentLabel = el.closest("label");
-        if (parentLabel) labelText = (parentLabel.textContent || "").replace(/\*/g, "").trim();
-      }
-      const placeholder = inputEl.getAttribute("placeholder")?.trim();
-      const aria = inputEl.getAttribute("aria-label")?.trim();
-
-      if (labelText || aria || placeholder) {
-        const isToggle = inputEl.type === "checkbox" || inputEl.type === "radio";
-        return {
-          element: el,
-          title: labelText || aria || undefined,
-          description: placeholder
-            ? `${labelText ? `${labelText} — ` : ""}${placeholder}`
-            : isToggle
-            ? `${inputEl.type === "radio" ? "Select option" : "Toggle option"}: ${labelText || aria || "setting"}.`
-            : `Enter or select ${(labelText || aria || "value").toLowerCase()}.`,
-          placement: "top",
-        };
-      }
-    }
-
-    el = el.parentElement;
   }
 
   return null;
@@ -589,6 +581,16 @@ export function GlobalTooltipLayer() {
   const mounted = React.useSyncExternalStore(subscribeNoop, () => true, () => false);
   const currentElRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    currentElRef.current = null;
+  }, [pathname]);
 
   // Synchronize root attribute
   useEffect(() => {
@@ -603,52 +605,42 @@ export function GlobalTooltipLayer() {
       timerRef.current = null;
     }
     currentElRef.current = null;
-    setActive(null);
+    setActive((prev) => (prev ? null : prev));
   }, []);
 
   useEffect(() => {
-    // When tooltips are disabled in Settings, still strip native `title` on hover so browser tooltips don't appear
-    if (!tooltipsEnabled) {
-      const suppressNativeTitle = (e: MouseEvent) => {
-        let el = e.target as HTMLElement | null;
-        while (el && el !== document.body) {
-          if (el.hasAttribute("title")) {
-            const t = el.getAttribute("title")?.trim();
-            if (t) el.setAttribute("data-original-title", t);
-            el.removeAttribute("title");
-          }
-          el = el.parentElement;
-        }
-      };
-      document.addEventListener("mouseover", suppressNativeTitle, { passive: true });
-      return () => document.removeEventListener("mouseover", suppressNativeTitle);
-    }
+    if (!tooltipsEnabled) return;
 
     const handleMouseOver = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!target) return;
+      if (!target || typeof target.closest !== "function") return;
 
-      const resolved = inferElementTooltip(target);
-      if (!resolved) {
-        hideTooltip();
+      const candidate = target.closest(TOOLTIP_CANDIDATE_SELECTOR) as HTMLElement | null;
+      if (!candidate) {
+        if (currentElRef.current) hideTooltip();
         return;
       }
 
-      if (currentElRef.current === resolved.element) return;
+      if (currentElRef.current === candidate) return;
 
       if (timerRef.current) clearTimeout(timerRef.current);
-      currentElRef.current = resolved.element;
+      currentElRef.current = candidate;
 
+      // Defer tooltip inference and DOM measurement until pointer pauses for 140ms
       timerRef.current = setTimeout(() => {
-        if (!currentElRef.current || !document.body.contains(currentElRef.current)) return;
-        const rect = currentElRef.current.getBoundingClientRect();
+        const hovered = currentElRef.current;
+        if (!hovered || !document.body.contains(hovered)) return;
+        const resolved = inferElementTooltip(hovered);
+        if (!resolved) return;
+
+        const rect = resolved.element.getBoundingClientRect();
         if (rect.width === 0 && rect.height === 0) return;
 
         // Determine smart placement (sidebar items prefer 'right', topbar items prefer 'bottom')
         let placement: TooltipPlacement = resolved.placement || "top";
         if (!resolved.placement) {
-          const inSidebar = currentElRef.current.closest("aside");
-          const inTopbar = currentElRef.current.closest("header");
+          const inSidebar = resolved.element.closest("aside");
+          const inTopbar = resolved.element.closest("header");
           if (inSidebar) {
             placement = "right";
           } else if (inTopbar || rect.top < 80) {
@@ -664,21 +656,22 @@ export function GlobalTooltipLayer() {
             placement,
             rect,
           },
-          path: pathname,
+          path: pathnameRef.current,
         });
       }, 140);
     };
 
     const handleMouseOut = (e: MouseEvent) => {
+      if (!currentElRef.current) return;
       const related = e.relatedTarget as HTMLElement | null;
-      if (currentElRef.current && related && currentElRef.current.contains(related)) {
+      if (related && currentElRef.current.contains(related)) {
         return;
       }
       hideTooltip();
     };
 
     const handleScrollOrKey = () => {
-      if ( currentElRef.current ) hideTooltip();
+      if (currentElRef.current) hideTooltip();
     };
 
     document.addEventListener("mouseover", handleMouseOver, { passive: true });
@@ -693,7 +686,7 @@ export function GlobalTooltipLayer() {
       window.removeEventListener("scroll", handleScrollOrKey, { capture: true });
       window.removeEventListener("keydown", handleScrollOrKey);
     };
-  }, [tooltipsEnabled, hideTooltip, pathname]);
+  }, [tooltipsEnabled, hideTooltip]);
 
   const currentTooltip = tooltipsEnabled && active?.path === pathname ? active.data : null;
   if (!mounted || !currentTooltip) return null;
@@ -756,7 +749,7 @@ export function GlobalTooltipLayer() {
         maxWidth: `${maxWidth}px`,
         zIndex: 9999,
       }}
-      className="pointer-events-none select-none rounded-lg border border-ink-800/90 bg-ink-950/95 px-3 py-2 text-white shadow-xl backdrop-blur-md transition-opacity duration-100 print:hidden"
+      className="pointer-events-none select-none rounded-lg border border-ink-800/90 bg-ink-950/95 px-3 py-2 text-white shadow-xl transition-opacity duration-100 print:hidden"
     >
       {(title || shortcut) && (
         <div className="flex items-center justify-between gap-2 mb-0.5">

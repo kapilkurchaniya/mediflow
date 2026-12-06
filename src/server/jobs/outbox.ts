@@ -19,7 +19,8 @@ export type OutboxType =
   | "sms.send"
   | "reminder.send"
   | "gst.doc_retry"
-  | "einvoice.generate";
+  | "einvoice.generate"
+  | "email.send";
 
 export interface EnqueueOptions {
   runAt?: Date;

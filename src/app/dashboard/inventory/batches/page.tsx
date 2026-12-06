@@ -1,5 +1,5 @@
 import { getBatches, getBatchesSummary } from "@/app/actions/stock";
-import { getCategories, getTenantSaltSuggestions } from "@/app/actions/inventory";
+import { getCategories } from "@/app/actions/inventory";
 import { getRacks } from "@/app/actions/racks";
 import { MedicineCatalogFilterBar } from "../_components/MedicineCatalogFilterBar";
 import { Plus, Boxes, IndianRupee, Layers, CalendarClock } from "lucide-react";
@@ -59,7 +59,7 @@ export default async function BatchesPage({
   const PAGE_SIZE = 50;
   const offset = (page - 1) * PAGE_SIZE;
 
-  const [batches, summary, categories, racks, tenantStores, extraSalts] = await Promise.all([
+  const [batches, summary, categories, racks, tenantStores] = await Promise.all([
     getBatches({
       nearExpiryOnly: isNearExpiry,
       from: dateRange.from,
@@ -85,7 +85,6 @@ export default async function BatchesPage({
     getCategories(),
     getRacks(),
     getCachedTenantStores(ctx.tenantId),
-    canAdjust ? getTenantSaltSuggestions() : Promise.resolve([]),
   ]);
   const activeStoreName = tenantStores.find((s) => s.id === ctx.storeId)?.name || "MediFlow Pharmacy";
 
@@ -226,10 +225,12 @@ export default async function BatchesPage({
                   const effectivePtr = getEffectivePtr(batch, medicine);
                   return (
                     <tr key={batch.id}>
-                      <td>
-                        <div className="cell-primary">{medicine.name}</div>
+                      <td className="max-w-[260px]">
+                        <div className="cell-primary truncate" title={medicine.name}>{medicine.name}</div>
                         {medicine.genericName && (
-                          <div className="cell-sub text-ink-500">{medicine.genericName}</div>
+                          <div className="cell-sub text-ink-500 truncate" title={medicine.genericName}>
+                            {medicine.genericName}
+                          </div>
                         )}
                         <div className="cell-sub capitalize">
                           {medicine.unit}
@@ -297,7 +298,6 @@ export default async function BatchesPage({
                           {canAdjust && (
                             <EditBatchButton
                               canViewCost={allowCost}
-                              extraSalts={extraSalts}
                               batch={{
                                 id: batch.id,
                                 batchNo: batch.batchNo,

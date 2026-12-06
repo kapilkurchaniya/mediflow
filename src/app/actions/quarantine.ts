@@ -7,6 +7,8 @@ import { revalidatePath } from "next/cache";
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { format } from "date-fns";
 import { PENDING_SUPPLIER_PLACEHOLDER_NAME } from "@/lib/pending-supplier";
+import { enqueue } from "@/server/jobs/outbox";
+import { buildSupplierClaimEmail } from "@/server/email/templates";
 import {
   quarantineBatch,
   getQuarantinedBatches,
@@ -217,6 +219,37 @@ export async function createSupplierExpiryClaimAction(params: {
 
       return c;
     });
+
+    try {
+      const [[supplier], [store]] = await Promise.all([
+        db
+          .select({ name: schema.suppliers.name, email: schema.suppliers.email })
+          .from(schema.suppliers)
+          .where(and(eq(schema.suppliers.id, params.supplierId), eq(schema.suppliers.tenantId, ctx.tenantId)))
+          .limit(1),
+        db
+          .select({ name: schema.stores.name, gstin: schema.stores.gstin })
+          .from(schema.stores)
+          .where(eq(schema.stores.id, storeId))
+          .limit(1),
+      ]);
+      const toEmail = supplier?.email?.trim();
+      if (toEmail) {
+        const rendered = buildSupplierClaimEmail({
+          kind: "expiry_claim",
+          supplierName: supplier?.name || "Supplier",
+          storeName: store?.name || "MediFlow Pharmacy",
+          storeGstin: store?.gstin,
+          documentNo: claim.claimNo,
+          totalPaise: claim.totalPaise,
+          itemCount: claim.itemCount,
+          notes: params.notes,
+        });
+        await enqueue(db, ctx.tenantId, "email.send", { to: toEmail, ...rendered });
+      }
+    } catch {
+      // Email failure should not block expiry claim creation
+    }
 
     revalidatePath("/dashboard/inventory/quarantine");
     revalidatePath("/dashboard/purchases/returns");

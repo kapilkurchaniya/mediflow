@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { requirePermission } from "@/server/rbac";
+import { enqueue } from "@/server/jobs/outbox";
+import { buildShiftZReportEmail } from "@/server/email/templates";
 import {
   openShift,
   closeShift,
@@ -56,6 +58,50 @@ export async function closeShiftAction(input: CloseShiftInput) {
     const session = await db.transaction(async (tx) => {
       return closeShift(tx, ctx, parsed);
     });
+
+    try {
+      const [[tenant], report] = await Promise.all([
+        db.select({ email: schema.tenants.email }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1),
+        getZReport(db, ctx, session.id),
+      ]);
+      const ownerEmail = tenant?.email?.trim();
+      if (ownerEmail && report) {
+        const fmt = (d: Date | null) =>
+          d
+            ? new Date(d).toLocaleString("en-IN", {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "—";
+        const rendered = buildShiftZReportEmail({
+          storeName: report.store.name,
+          closedByName: report.shift.closedByName || "Staff",
+          openedAt: fmt(report.shift.openedAt),
+          closedAt: fmt(report.shift.closedAt),
+          openingCashPaise: report.cashDrawer.openingCash,
+          expectedCashPaise: report.cashDrawer.expectedCash,
+          countedCashPaise: report.cashDrawer.actualCash ?? report.cashDrawer.expectedCash,
+          variancePaise: report.cashDrawer.difference ?? 0,
+          totalSalesPaise: report.tenders.total,
+          salesCount: report.transactionCounts.sales,
+          tenderBreakdown: [
+            { mode: "Cash", amountPaise: report.tenders.cash },
+            { mode: "UPI", amountPaise: report.tenders.upi },
+            { mode: "Card", amountPaise: report.tenders.card },
+            { mode: "Bank", amountPaise: report.tenders.bank },
+            { mode: "Credit / Udhaar", amountPaise: report.tenders.credit },
+          ].filter((t) => t.amountPaise > 0),
+        });
+        await enqueue(db, ctx.tenantId, "email.send", {
+          to: ownerEmail,
+          ...rendered,
+        });
+      }
+    } catch {
+      // Z-report email failure should never block shift close
+    }
 
     revalidatePath("/dashboard/sales/register");
     revalidatePath("/dashboard/sales/pos");

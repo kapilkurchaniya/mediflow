@@ -1,8 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import { db } from "@/server/db";
+import { and, eq } from "drizzle-orm";
+import { db, schema } from "@/server/db";
 import { requirePermission } from "@/server/rbac";
+import { enqueue } from "@/server/jobs/outbox";
+import { buildPaymentReminderEmail } from "@/server/email/templates";
 import { resolveStoreScope } from "@/server/domain/accounting-reports/balances";
 import {
   enqueuePaymentReminder,
@@ -89,6 +92,37 @@ export async function sendPaymentReminderAction(input: {
   try {
     const ctx = await requirePermission("accounting.view");
     const res = await enqueuePaymentReminder(db, ctx, input);
+
+    try {
+      const [[cust], [store], exposure] = await Promise.all([
+        db
+          .select({ name: schema.customers.name, email: schema.customers.email })
+          .from(schema.customers)
+          .where(and(eq(schema.customers.id, input.customerId), eq(schema.customers.tenantId, ctx.tenantId)))
+          .limit(1),
+        db
+          .select({ name: schema.stores.name, phone: schema.stores.phone })
+          .from(schema.stores)
+          .where(eq(schema.stores.id, ctx.storeId))
+          .limit(1),
+        getCustomerExposure(ctx.tenantId, input.customerId, { type: "store", storeId: ctx.storeId }, undefined, "due_date", db),
+      ]);
+
+      const toEmail = cust?.email?.trim();
+      if (toEmail) {
+        const rendered = buildPaymentReminderEmail({
+          customerName: cust?.name || "Customer",
+          storeName: store?.name || "MediFlow Pharmacy",
+          storePhone: store?.phone,
+          outstandingPaise: exposure?.netExposure ?? 0,
+          customMessage: input.message,
+        });
+        await enqueue(db, ctx.tenantId, "email.send", { to: toEmail, ...rendered });
+      }
+    } catch {
+      // Email queuing failure should never block WhatsApp reminder
+    }
+
     return { success: true, eventId: res.eventId, message: res.message };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to send payment reminder";

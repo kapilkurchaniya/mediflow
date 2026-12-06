@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pill, X, AlertCircle, Check, Loader2 } from "lucide-react";
 import { createMedicine, getTenantSaltSuggestions } from "@/app/actions/inventory";
 import { CompositionPicker } from "@/app/components/CompositionPicker";
+import { useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 
 interface QuickCreateMedicineModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ function QuickCreateMedicineModalContent({
   extraSalts?: readonly string[];
   onCreated?: (medicine: { id: string; name: string }) => Promise<void> | void;
 }) {
+  useKeyScope("modal", true);
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [genericName, setGenericName] = useState("");

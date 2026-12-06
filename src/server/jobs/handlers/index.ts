@@ -5,6 +5,7 @@ import { handleSmsSend } from "./sms-send";
 import { handleReminderSend } from "./reminder-send";
 import { handleGstDocRetry } from "./gst-doc-retry";
 import { handleEInvoiceGenerate } from "./einvoice-generate";
+import { handleEmailSend } from "./email-send";
 
 export const handlers: Record<
   OutboxType,
@@ -16,4 +17,5 @@ export const handlers: Record<
   "reminder.send": handleReminderSend,
   "gst.doc_retry": handleGstDocRetry,
   "einvoice.generate": handleEInvoiceGenerate,
+  "email.send": handleEmailSend,
 };
