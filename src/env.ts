@@ -108,6 +108,15 @@ const envSchema = z
     GROQ_API_KEY: z.string().optional(),
     COHERE_API_KEY: z.string().optional(),
     TAVILY_API_KEY: z.string().optional(),
+
+    // ─── Outbound Email / Nodemailer SMTP (optional) ─────────────────────────
+    SMTP_HOST: z.string().optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_SECURE: z.enum(["true", "false"]).optional(),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASS: z.string().optional(),
+    SMTP_FROM: z.string().optional(),
+    SMTP_REPLY_TO: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production" && !isBuildPhase) {
