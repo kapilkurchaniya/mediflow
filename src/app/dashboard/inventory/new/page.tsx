@@ -48,6 +48,7 @@ export default function NewMedicinePage() {
   const [manufacturers, setManufacturers] = useState<{ id: string; name: string }[]>([]);
   const [racks, setRacks] = useState<{ id: string; code: string; name: string }[]>([]);
   const [extraSalts, setExtraSalts] = useState<string[]>([]);
+  const [brandName, setBrandName] = useState("");
   const [newCatName, setNewCatName] = useState("");
   const [newMfgName, setNewMfgName] = useState("");
   const [packUnit, setPackUnit] = useState("strip");
@@ -109,10 +110,19 @@ export default function NewMedicinePage() {
 
           <FormSection title="Identification" description="Brand name and salt composition used for search and substitution.">
             <Field label="Item name" required className="sm:col-span-2" htmlFor="name">
-              <input id="name" name="name" required className="input" placeholder="Dolo 650 Tablet" autoFocus />
+              <input
+                id="name"
+                name="name"
+                required
+                value={brandName}
+                onChange={(e) => setBrandName(e.target.value)}
+                className="input"
+                placeholder="Dolo 650 Tablet"
+                autoFocus
+              />
             </Field>
             <Field label="Generic composition" className="sm:col-span-2" htmlFor="genericName">
-              <CompositionPicker id="genericName" name="genericName" extraSalts={extraSalts} />
+              <CompositionPicker id="genericName" name="genericName" medicineName={brandName} extraSalts={extraSalts} />
             </Field>
             <Field label="Category" htmlFor="categoryId">
               <select id="categoryId" name="categoryId" className="input">

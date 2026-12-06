@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { addOpeningStock } from "@/app/actions/stock";
-import { getMedicines, getTenantSaltSuggestions } from "@/app/actions/inventory";
+import { getMedicinesForPicker, getTenantSaltSuggestions } from "@/app/actions/inventory";
 import { AlertCircle, Check, Info } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -38,8 +38,8 @@ export default function NewBatchPage() {
 
   useEffect(() => {
     Promise.all([
-      getMedicines("", 1000).then((data) => {
-        setMedicines(data.map((m) => ({ id: m.medicine.id, name: m.medicine.name, raw: m.medicine })));
+      getMedicinesForPicker().then((data) => {
+        setMedicines(data.map((m) => ({ id: m.id, name: m.name, raw: m })));
       }),
       getTenantSaltSuggestions().then(setExtraSalts).catch(() => {}),
     ]).catch((err: unknown) => {
@@ -55,12 +55,36 @@ export default function NewBatchPage() {
     return res;
   }, null);
 
+  const filteredMedicines = useMemo(() => {
+    const q = medSearch.trim().toLowerCase();
+    const matched = q
+      ? medicines.filter(
+          (m) =>
+            m.name.toLowerCase().includes(q) ||
+            (m.raw.genericName ?? "").toLowerCase().includes(q),
+        )
+      : medicines;
+    const capped = matched.slice(0, 200);
+    if (selectedMedicineId && !capped.some((m) => m.id === selectedMedicineId)) {
+      const sel = medicines.find((m) => m.id === selectedMedicineId);
+      if (sel) return [sel, ...capped];
+    }
+    return capped;
+  }, [medicines, medSearch, selectedMedicineId]);
+
+  const selectedMedicineName = useMemo(
+    () => medicines.find((m) => m.id === selectedMedicineId)?.name,
+    [medicines, selectedMedicineId],
+  );
+
   const handleMedicineChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const id = e.target.value;
     setSelectedMedicineId(id);
     const found = medicines.find((m) => m.id === id);
     setSelectedMedicine(found ? found.raw : null);
     setOpeningGenericName(found ? found.raw.genericName ?? "" : "");
+    setPackCount("");
+    setLooseCount("");
   };
 
   return (
@@ -108,20 +132,11 @@ export default function NewBatchPage() {
                 className="input"
               >
                 <option value="">Select an item…</option>
-                {medicines
-                  .filter((m) => {
-                    if (!medSearch.trim()) return true;
-                    const q = medSearch.trim().toLowerCase();
-                    return (
-                      m.name.toLowerCase().includes(q) ||
-                      (m.raw.genericName ?? "").toLowerCase().includes(q)
-                    );
-                  })
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
+                {filteredMedicines.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
               </select>
             </Field>
             {selectedMedicine && (
@@ -139,7 +154,7 @@ export default function NewBatchPage() {
                     name="genericName"
                     value={openingGenericName}
                     onChange={setOpeningGenericName}
-                    medicineName={medicines.find((m) => m.id === selectedMedicineId)?.name}
+                    medicineName={selectedMedicineName}
                     extraSalts={extraSalts}
                     helperText="Updates the item master composition across all batches."
                   />
@@ -285,8 +300,8 @@ export default function NewBatchPage() {
         extraSalts={extraSalts}
         onCreated={async (med) => {
           try {
-            const data = await getMedicines("", 1000);
-            const mapped = data.map((m) => ({ id: m.medicine.id, name: m.medicine.name, raw: m.medicine }));
+            const data = await getMedicinesForPicker();
+            const mapped = data.map((m) => ({ id: m.id, name: m.name, raw: m }));
             setMedicines(mapped);
             setSelectedMedicineId(med.id);
             const found = mapped.find((m) => m.id === med.id);
