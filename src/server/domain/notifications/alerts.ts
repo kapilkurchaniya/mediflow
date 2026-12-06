@@ -151,10 +151,18 @@ export async function getStoreNotifications(
   const ninetyDaysStr = format(addDays(now, 90), "yyyy-MM-dd");
   const pdcCutoffStr = format(addDays(now, 3), "yyyy-MM-dd");
 
+  const stockAgg = db
+    .select({
+      medicineId: schema.batches.medicineId,
+      onHand: sql<number>`coalesce(sum(${schema.batches.qtyOnHand}), 0)::int`.as("on_hand"),
+    })
+    .from(schema.batches)
+    .where(and(eq(schema.batches.tenantId, tenantId), eq(schema.batches.storeId, storeId)))
+    .groupBy(schema.batches.medicineId)
+    .as("stock_agg");
+
   const [
-    medsRows,
-    branchRows,
-    stockRows,
+    lowOrOosRows,
     expirySummaryRows,
     udhaarRows,
     pdcCount,
@@ -163,38 +171,29 @@ export async function getStoreNotifications(
   ] = await Promise.all([
     db
       .select({
-        id: schema.medicines.id,
         name: schema.medicines.name,
-        reorderLevel: schema.medicines.reorderLevel,
+        onHand: sql<number>`coalesce(${stockAgg.onHand}, 0)::int`,
+        minQty: sql<number>`coalesce(${schema.storeMedicineSettings.reorderLevel}, ${schema.medicines.reorderLevel}, 10)::int`,
       })
       .from(schema.medicines)
-      .where(and(eq(schema.medicines.tenantId, tenantId), eq(schema.medicines.isActive, true))),
-    db
-      .select({
-        medicineId: schema.storeMedicineSettings.medicineId,
-        reorderLevel: schema.storeMedicineSettings.reorderLevel,
-      })
-      .from(schema.storeMedicineSettings)
-      .where(
+      .leftJoin(stockAgg, eq(stockAgg.medicineId, schema.medicines.id))
+      .leftJoin(
+        schema.storeMedicineSettings,
         and(
+          eq(schema.storeMedicineSettings.medicineId, schema.medicines.id),
           eq(schema.storeMedicineSettings.tenantId, tenantId),
           eq(schema.storeMedicineSettings.storeId, storeId),
         ),
-      ),
-    db
-      .select({
-        medicineId: schema.batches.medicineId,
-        onHand: sql<number>`coalesce(sum(${schema.batches.qtyOnHand}), 0)::int`,
-        batchCount: sql<number>`count(*)::int`,
-      })
-      .from(schema.batches)
+      )
       .where(
         and(
-          eq(schema.batches.tenantId, tenantId),
-          eq(schema.batches.storeId, storeId),
+          eq(schema.medicines.tenantId, tenantId),
+          eq(schema.medicines.isActive, true),
+          sql`(${stockAgg.medicineId} is not null or ${schema.storeMedicineSettings.medicineId} is not null)`,
+          sql`coalesce(${schema.storeMedicineSettings.reorderLevel}, ${schema.medicines.reorderLevel}, 10) > 0`,
+          sql`coalesce(${stockAgg.onHand}, 0) <= coalesce(${schema.storeMedicineSettings.reorderLevel}, ${schema.medicines.reorderLevel}, 10)`,
         ),
-      )
-      .groupBy(schema.batches.medicineId),
+      ),
     db
       .select({
         expiring30: sql<number>`count(*) filter (where ${schema.batches.expiryDate} <= ${thirtyDaysStr})::int`,
@@ -276,26 +275,14 @@ export async function getStoreNotifications(
       .catch(() => 0),
   ]);
 
-  const branchMap = new Map(branchRows.map((b) => [b.medicineId, b.reorderLevel]));
-  const stockMap = new Map(stockRows.map((s) => [s.medicineId, { onHand: s.onHand, batchCount: s.batchCount }]));
-
   const outOfStockItems: Array<{ name: string; minQty: number }> = [];
   const lowStockItems: Array<{ name: string; onHand: number; minQty: number }> = [];
 
-  for (const med of medsRows) {
-    const branchMin = branchMap.get(med.id);
-    const minQty = branchMin !== undefined && branchMin !== null ? branchMin : Number(med.reorderLevel ?? 10);
-    if (minQty <= 0) continue;
-
-    const stockInfo = stockMap.get(med.id);
-    // Include medicines stocked in this store OR explicitly configured with a branch setting
-    if (!stockInfo && branchMin === undefined) continue;
-
-    const onHand = stockInfo?.onHand ?? 0;
-    if (onHand <= 0) {
-      outOfStockItems.push({ name: med.name, minQty });
-    } else if (onHand <= minQty) {
-      lowStockItems.push({ name: med.name, onHand, minQty });
+  for (const row of lowOrOosRows) {
+    if (row.onHand <= 0) {
+      outOfStockItems.push({ name: row.name, minQty: row.minQty });
+    } else {
+      lowStockItems.push({ name: row.name, onHand: row.onHand, minQty: row.minQty });
     }
   }
 
