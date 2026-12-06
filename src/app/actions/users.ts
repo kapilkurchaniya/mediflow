@@ -12,6 +12,8 @@ import { createSession, generateSessionToken, hashPassword, setSessionCookie, ve
 import { DomainError } from "@/server/errors";
 import { acceptInvite, inviteUser, listTeam, revokeInvite, setMemberStatus, updateMembership } from "@/server/domain/users";
 import { ALL_PERMISSIONS, PERMISSIONS, SYSTEM_ROLES, type Permission } from "@/lib/permissions";
+import { getAppBaseUrl, sendEmail } from "@/server/email/mailer";
+import { buildStaffInviteEmail } from "@/server/email/templates";
 
 const uuid = z.string().uuid();
 const access = {
@@ -163,13 +165,38 @@ export const updateCustomRoleAction = protectedAction("user.manage")
     return { updated: true };
   });
 
-/** Creates an invitation. The raw token is returned ONCE, to build the link; only its hash is stored. */
+/** Creates an invitation, emails the invitee via Nodemailer, and returns the token for copy-link fallback. */
 export const inviteUserAction = protectedAction("user.manage")
   .inputSchema(z.object({ email: z.string().trim().min(1, "Enter an email address."), ...access }))
   .action(async ({ parsedInput: i, ctx }) => {
     const r = await db.transaction((tx) => inviteUser(tx, ctx, i));
+
+    const [tenantRow, roleRow, inviterRow] = await Promise.all([
+      db.select({ name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1),
+      db.select({ name: schema.roles.name }).from(schema.roles).where(eq(schema.roles.id, i.roleId)).limit(1),
+      db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, ctx.userId)).limit(1),
+    ]);
+
+    const inviteUrl = `${getAppBaseUrl()}/invite/${encodeURIComponent(r.token)}`;
+    const rendered = buildStaffInviteEmail({
+      recipientEmail: i.email.trim().toLowerCase(),
+      pharmacyName: tenantRow[0]?.name ?? "MediFlow Pharmacy",
+      inviterName: inviterRow[0]?.name ?? "Store Owner",
+      roleName: roleRow[0]?.name ?? "Staff",
+      storeScopeText: i.allStores
+        ? "All stores"
+        : `${i.storeIds.length} selected store${i.storeIds.length === 1 ? "" : "s"}`,
+      inviteUrl,
+      expiresAtText: r.expiresAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+    });
+    const emailRes = await sendEmail({ to: i.email.trim().toLowerCase(), ...rendered });
+
     refresh();
-    return { token: r.token, expiresAt: r.expiresAt.toISOString() };
+    return {
+      token: r.token,
+      expiresAt: r.expiresAt.toISOString(),
+      emailSent: emailRes.sent,
+    };
   });
 
 export const revokeInviteAction = protectedAction("user.manage")
