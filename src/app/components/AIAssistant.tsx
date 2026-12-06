@@ -66,6 +66,14 @@ export function AIAssistant() {
   const pathname = usePathname();
   const isPosTerminal = pathname === "/dashboard/sales/pos";
   const [isOpen, setIsOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
+  const toggleDrawer = useCallback(() => {
+    setIsOpen((prev) => {
+      const next = !prev;
+      if (next) setHasOpened(true);
+      return next;
+    });
+  }, []);
   const [isListening, setIsListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -176,7 +184,7 @@ export function AIAssistant() {
   };
 
   // Ctrl/Cmd+J (Ctrl+Shift+J in Marg Classic, where Ctrl+J is the palette): action "global.ai".
-  useKeyAction("global.ai", () => setIsOpen((prev) => !prev));
+  useKeyAction("global.ai", toggleDrawer);
 
   // Escape closes the panel; the Command Palette can also open it.
   useEffect(() => {
@@ -185,7 +193,10 @@ export function AIAssistant() {
         setIsOpen(false);
       }
     };
-    const handleOpenEvent = () => setIsOpen(true);
+    const handleOpenEvent = () => {
+      setHasOpened(true);
+      setIsOpen(true);
+    };
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("mediflow:open-ai", handleOpenEvent);
     return () => {
@@ -276,7 +287,7 @@ export function AIAssistant() {
             suppressNextClickRef.current = false;
             return;
           }
-          setIsOpen((o) => !o);
+          toggleDrawer();
         }}
         style={btnPos ? { left: `${btnPos.left}px`, top: `${btnPos.top}px` } : undefined}
         aria-expanded={isOpen}
@@ -293,26 +304,24 @@ export function AIAssistant() {
         )}
       >
         <GripVertical className="h-3.5 w-3.5 text-white/40 shrink-0" />
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-60" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-400" />
-        </span>
+        <span className="inline-flex h-2 w-2 rounded-full bg-brand-400" />
         Ask MediFlow
         <span className="ml-1 rounded border border-white/15 px-1 font-mono text-[10px] text-white/60">Ctrl J</span>
       </button>
 
-      {/* Floating Dialog Drawer */}
+      {/* Floating Dialog Drawer (mounted lazily on first open) */}
+      {hasOpened && (
       <div
         role={isOpen ? "dialog" : undefined}
         aria-label="MediFlow assistant"
         className={clsx(
           "fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 flex flex-col w-[calc(100vw-2rem)] sm:w-[440px] max-w-[440px] h-[min(580px,calc(100vh-5.5rem))] sm:h-[620px] origin-bottom-right overflow-hidden rounded-2xl border border-ink-150 bg-white print:hidden",
-          "shadow-[var(--shadow-pop)] transition-all duration-200 ease-out",
+          "shadow-[var(--shadow-pop)] transition-[opacity,transform] duration-200 ease-out",
           isOpen ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
         )}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-ink-150 px-4 h-12 shrink-0 bg-white/80 backdrop-blur-xs">
+        <div className="flex items-center justify-between border-b border-ink-150 px-4 h-12 shrink-0 bg-white">
           <div className="flex items-center gap-2">
             {(messages.length > 0 || Boolean(error)) && (
               <button
@@ -534,6 +543,7 @@ export function AIAssistant() {
           )}
         </form>
       </div>
+      )}
     </>
   );
 }
