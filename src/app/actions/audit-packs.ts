@@ -20,6 +20,8 @@ import {
 import { getOrSeedAccounts } from "@/server/domain/accounting";
 import { schema } from "@/server/db";
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { sendEmail, type EmailAttachment } from "@/server/email/mailer";
+import { buildCaMonthEndPackEmail } from "@/server/email/templates";
 
 export async function getDrugInspectorPackAction(input: {
   storeId?: string;
@@ -186,6 +188,97 @@ export async function getTallyXmlExportAction(input: {
     return {
       success: false,
       error: err instanceof Error ? err.message : "Failed to generate Tally XML export",
+    };
+  }
+}
+
+export async function emailCaPackAction(input: {
+  email: string;
+  monthString: string;
+  storeId?: string;
+  includeTally?: boolean;
+}): Promise<{ success: boolean; mode?: "smtp" | "preview" | "skipped"; error?: string }> {
+  try {
+    const cleanEmail = input.email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      return { success: false, error: "Please enter a valid Chartered Accountant email address." };
+    }
+
+    const ctx = await requirePermission("report.export");
+    const targetStoreId = input.storeId || ctx.storeId;
+
+    const pack = await generateCaMonthEndPack(db, {
+      tenantId: ctx.tenantId,
+      monthString: input.monthString,
+      storeId: targetStoreId || undefined,
+    });
+
+    const salesCsv = formatSalesRegisterCsv(pack.sales);
+    const purchasesCsv = formatPurchaseRegisterCsv(pack.purchases);
+    const attachments: EmailAttachment[] = [
+      {
+        filename: `Sales_Register_${input.monthString}.csv`,
+        content: salesCsv,
+        contentType: "text/csv",
+      },
+      {
+        filename: `Purchase_Register_${input.monthString}.csv`,
+        content: purchasesCsv,
+        contentType: "text/csv",
+      },
+    ];
+
+    let includesTally = false;
+    if (input.includeTally) {
+      const tally = await getTallyXmlExportAction({
+        monthString: input.monthString,
+        storeId: targetStoreId,
+      });
+      if (tally.success && tally.mastersXml && tally.dayBookXml) {
+        includesTally = true;
+        attachments.push(
+          {
+            filename: `Tally_Masters_${input.monthString}.xml`,
+            content: tally.mastersXml,
+            contentType: "application/xml",
+          },
+          {
+            filename: `Tally_DayBook_${input.monthString}.xml`,
+            content: tally.dayBookXml,
+            contentType: "application/xml",
+          },
+        );
+      }
+    }
+
+    const salesTotalPaise = pack.sales.reduce((sum, s) => sum + (s.totalPaise ?? 0), 0);
+    const purchaseTotalPaise = pack.purchases.reduce((sum, p) => sum + (p.totalPaise ?? 0), 0);
+
+    const rendered = buildCaMonthEndPackEmail({
+      pharmacyName: pack.tenant.name || "MediFlow Pharmacy",
+      monthLabel: input.monthString,
+      salesCount: pack.sales.length,
+      salesTotalPaise,
+      purchaseCount: pack.purchases.length,
+      purchaseTotalPaise,
+      includesTally,
+    });
+
+    const res = await sendEmail({
+      to: cleanEmail,
+      ...rendered,
+      attachments,
+    });
+
+    if (res.mode === "smtp" && !res.sent) {
+      return { success: false, error: res.error || "Failed to send CA pack email." };
+    }
+
+    return { success: true, mode: res.mode };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to email CA Month-End pack",
     };
   }
 }

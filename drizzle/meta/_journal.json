@@ -288,6 +288,13 @@
       "when": 1795800000000,
       "tag": "0040_medicine_segment",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796563266295,
+      "tag": "0041_hesitant_night_thrasher",
+      "breakpoints": true
     }
   ]
 }
