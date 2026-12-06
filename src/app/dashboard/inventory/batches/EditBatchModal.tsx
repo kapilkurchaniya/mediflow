@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Edit2, X, Check, Loader2, AlertCircle, ShieldAlert, Trash2 } from "lucide-react";
 import { updateBatch, removeOrRecallBatchStock } from "@/app/actions/stock";
+import { getTenantSaltSuggestions } from "@/app/actions/inventory";
 import { CompositionPicker } from "@/app/components/CompositionPicker";
+import { useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 import { useRouter } from "next/navigation";
 
 export interface BatchEditData {
@@ -26,14 +28,54 @@ export interface BatchEditData {
 export function EditBatchButton({
   batch,
   canViewCost = true,
-  extraSalts = [],
+  extraSalts,
 }: {
   batch: BatchEditData;
   canViewCost?: boolean;
   extraSalts?: readonly string[];
 }) {
-  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setIsOpen(true)}
+        className="btn btn-ghost !p-1.5 text-ink-500 hover:text-ink-900"
+        title="Edit batch PTR, MRP, expiry, or stock quantity"
+        data-tooltip-title="Edit Batch & Stock"
+        data-tooltip="Edit batch number, expiry, rates, hold status, or adjust stock quantity"
+        aria-label="Edit batch"
+      >
+        <Edit2 className="h-3.5 w-3.5" />
+      </button>
+
+      {isOpen && typeof document !== "undefined" && (
+        <EditBatchModalContent
+          batch={batch}
+          canViewCost={canViewCost}
+          extraSalts={extraSalts}
+          onClose={() => setIsOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function EditBatchModalContent({
+  batch,
+  canViewCost = true,
+  extraSalts,
+  onClose,
+}: {
+  batch: BatchEditData;
+  canViewCost?: boolean;
+  extraSalts?: readonly string[];
+  onClose: () => void;
+}) {
+  useKeyScope("modal", true);
+  const router = useRouter();
+  const [fetchedSalts, setFetchedSalts] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,7 +124,7 @@ export function EditBatchButton({
         setIsRemoving(false);
       } else {
         setIsRemoving(false);
-        setIsOpen(false);
+        onClose();
         router.refresh();
       }
     } catch (err: unknown) {
@@ -91,43 +133,22 @@ export function EditBatchButton({
     }
   };
 
-  const handleOpen = () => {
-    setBatchNo(batch.batchNo);
-    setExpiryDate(batch.expiryDate);
-    setGenericName(batch.genericName || "");
-    setStatus(batch.status === "hold" ? "hold" : "active");
-    setPurchaseRate(
-      !canViewCost
-        ? ""
-        : rawPtr > 0
-          ? (rawPtr / 100).toFixed(2)
-          : batch.mrp > 0
-            ? ((batch.mrp * 0.8) / 100 / upp).toFixed(2)
-            : "0.00"
-    );
-    setMrp(((batch.mrp || 0) / 100).toFixed(2));
-    setSaleRate(((batch.saleRate || batch.mrp || 0) / 100).toFixed(2));
-    setStockMode("keep");
-    setSetPacks(String(Math.floor(batch.qtyOnHand / upp)));
-    setSetLoose(String(batch.qtyOnHand % upp));
-    setAdjustDelta("");
-    setAdjustReason("adjustment");
-    setAdjustNote("");
-    setShowRemovePanel(false);
-    setError(null);
-    setIsOpen(true);
-  };
+  useEffect(() => {
+    if (extraSalts !== undefined) return;
+    getTenantSaltSuggestions()
+      .then(setFetchedSalts)
+      .catch(() => {});
+  }, [extraSalts]);
 
   useEffect(() => {
-    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSubmitting && !isRemoving) {
-        setIsOpen(false);
+      if (e.key === "Escape" && !e.defaultPrevented && !isSubmitting && !isRemoving) {
+        onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, isSubmitting, isRemoving]);
+  }, [isSubmitting, isRemoving, onClose]);
 
   const targetBaseQty =
     upp > 1
@@ -168,8 +189,8 @@ export function EditBatchButton({
         setError(res.error);
         setIsSubmitting(false);
       } else {
-        setIsOpen(false);
         setIsSubmitting(false);
+        onClose();
         router.refresh();
       }
     } catch (err: unknown) {
@@ -178,27 +199,11 @@ export function EditBatchButton({
     }
   };
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={handleOpen}
-        className="btn btn-ghost !p-1.5 text-ink-500 hover:text-ink-900"
-        title="Edit batch PTR, MRP, expiry, or stock quantity"
-        data-tooltip-title="Edit Batch & Stock"
-        data-tooltip="Edit batch number, expiry, rates, hold status, or adjust stock quantity"
-        aria-label="Edit batch"
-      >
-        <Edit2 className="h-3.5 w-3.5" />
-      </button>
-
-      {isOpen &&
-        typeof document !== "undefined" &&
-        createPortal(
+  return createPortal(
           <div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in duration-150 text-left"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-150 text-left"
             onClick={(e) => {
-              if (e.target === e.currentTarget && !isSubmitting && !isRemoving) setIsOpen(false);
+              if (e.target === e.currentTarget && !isSubmitting && !isRemoving) onClose();
             }}
           >
             <div
@@ -217,7 +222,7 @@ export function EditBatchButton({
               </div>
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={onClose}
                 className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
                 aria-label="Close"
               >
@@ -280,7 +285,7 @@ export function EditBatchButton({
                     value={genericName}
                     onChange={setGenericName}
                     medicineName={batch.medicineName}
-                    extraSalts={extraSalts}
+                    extraSalts={extraSalts ?? fetchedSalts}
                     helperText={`Applies to all batches of ${batch.medicineName} in Item Master.`}
                   />
                 </div>
@@ -541,7 +546,7 @@ export function EditBatchButton({
               <div className="flex items-center justify-end gap-2 border-t border-ink-150 bg-ink-50/70 px-5 py-3 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={onClose}
                   className="btn btn-ghost btn-sm"
                   disabled={isSubmitting}
                 >
@@ -559,8 +564,6 @@ export function EditBatchButton({
             </form>
           </div>
         </div>,
-          document.body
-        )}
-    </>
+    document.body,
   );
 }
