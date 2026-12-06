@@ -6,6 +6,8 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { getAuthCtx, assertPermission } from "@/server/rbac";
 import { writeAudit } from "@/server/audit";
+import { sendEmail } from "@/server/email/mailer";
+import { buildLicenseExpiryAlertEmail } from "@/server/email/templates";
 import {
   getStoreLicenseSummary,
   getAllStoreLicenseAlerts,
@@ -229,6 +231,66 @@ export async function getPharmacistsListAction(): Promise<{
       success: false,
       data: [],
       error: error instanceof Error ? error.message : "Failed to fetch pharmacists",
+    };
+  }
+}
+
+export async function sendComplianceAlertsEmailAction(): Promise<{
+  success: boolean;
+  sentCount: number;
+  error?: string;
+}> {
+  try {
+    const ctx = await getAuthCtx();
+    assertPermission(ctx, "store.manage");
+
+    const [[tenant], storeAlerts, pharmacistAlerts] = await Promise.all([
+      db.select({ name: schema.tenants.name, email: schema.tenants.email }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1),
+      getAllStoreLicenseAlerts(ctx.tenantId),
+      getPharmacistRegistrationAlerts(ctx.tenantId),
+    ]);
+
+    const recipient = tenant?.email?.trim();
+    if (!recipient) {
+      return { success: false, sentCount: 0, error: "Tenant contact email is not configured." };
+    }
+
+    const combinedAlerts = [
+      ...storeAlerts.map((a) => ({
+        licenseType: `${a.storeName} — ${a.licenseTitle}`,
+        identifier: a.licenseNumber || "—",
+        expiryDate: a.validTo,
+        daysLeft: a.daysRemaining,
+      })),
+      ...pharmacistAlerts.map((p) => ({
+        licenseType: `Pharmacist Reg (${p.name})`,
+        identifier: p.regNo || "—",
+        expiryDate: p.validTo || "Not set",
+        daysLeft: p.daysRemaining ?? 0,
+      })),
+    ];
+
+    if (combinedAlerts.length === 0) {
+      return { success: true, sentCount: 0 };
+    }
+
+    const rendered = buildLicenseExpiryAlertEmail({
+      pharmacyName: tenant?.name || "MediFlow Pharmacy",
+      storeName: "All Stores",
+      alerts: combinedAlerts,
+    });
+
+    const res = await sendEmail({ to: recipient, ...rendered });
+    if (res.mode === "smtp" && !res.sent) {
+      return { success: false, sentCount: 0, error: res.error || "Failed to send compliance alert email." };
+    }
+
+    return { success: true, sentCount: combinedAlerts.length };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      sentCount: 0,
+      error: error instanceof Error ? error.message : "Failed to email compliance alerts",
     };
   }
 }

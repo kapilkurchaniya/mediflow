@@ -26,6 +26,8 @@ import {
   type UpdateVehicleInput,
 } from "@/server/domain/e-invoice";
 import { writeAudit } from "@/server/audit";
+import { enqueue } from "@/server/jobs/outbox";
+import { buildB2BInvoiceEmail } from "@/server/email/templates";
 
 export async function getTenantGstinsAction() {
   const ctx = await requirePermission("gst.view");
@@ -219,6 +221,47 @@ export async function generateEInvoiceAction(gstDocumentId: string) {
       entityId: gstDocumentId,
       newValue: { irn: result.irn, ackNo: result.ackNo },
     });
+
+    try {
+      const [gstDoc] = await db
+        .select()
+        .from(schema.gstDocuments)
+        .where(and(eq(schema.gstDocuments.id, gstDocumentId), eq(schema.gstDocuments.tenantId, ctx.tenantId)))
+        .limit(1);
+      if (gstDoc?.partyGstin) {
+        const [[cust], [store]] = await Promise.all([
+          db
+            .select({ name: schema.customers.name, email: schema.customers.email })
+            .from(schema.customers)
+            .where(and(eq(schema.customers.tenantId, ctx.tenantId), eq(schema.customers.gstin, gstDoc.partyGstin)))
+            .limit(1),
+          db
+            .select({ name: schema.stores.name, gstin: schema.stores.gstin })
+            .from(schema.stores)
+            .where(eq(schema.stores.id, gstDoc.storeId))
+            .limit(1),
+        ]);
+        const toEmail = cust?.email?.trim();
+        if (toEmail) {
+          const rendered = buildB2BInvoiceEmail({
+            buyerName: cust?.name || gstDoc.partyName || "Buyer",
+            buyerGstin: gstDoc.partyGstin,
+            storeName: store?.name || "MediFlow Pharmacy",
+            storeGstin: store?.gstin,
+            invoiceNo: gstDoc.docNo,
+            invoiceDate: String(gstDoc.docDate),
+            taxablePaise: gstDoc.taxableAmount ?? 0,
+            gstPaise: (gstDoc.cgst ?? 0) + (gstDoc.sgst ?? 0) + (gstDoc.igst ?? 0),
+            totalPaise: gstDoc.total ?? 0,
+            irn: result.irn,
+            ackNo: result.ackNo,
+          });
+          await enqueue(db, ctx.tenantId, "email.send", { to: toEmail, ...rendered });
+        }
+      }
+    } catch {
+      // Email failure should not block E-Invoice generation
+    }
 
     revalidatePath("/dashboard/gst");
     revalidatePath("/dashboard/gst/e-invoice");
