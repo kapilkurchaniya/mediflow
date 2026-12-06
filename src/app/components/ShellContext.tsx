@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useSyncExternalStore, useRef } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useSyncExternalStore, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { AllowedStoreItem } from "@/server/domain/stores";
 import { KeyboardProvider, useKeyAction, useKeyScope } from "@/lib/keyboard/KeyboardProvider";
@@ -140,7 +140,9 @@ export function ShellProvider({
   tenantId?: string | null;
   permissions: readonly string[];
 }) {
-  const permissionSet = React.useMemo(() => new Set(permissions), [permissions]);
+  const permissionsKey = permissions.join("\0");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const permissionSet = useMemo(() => new Set(permissions), [permissionsKey]);
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -228,40 +230,67 @@ export function ShellProvider({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const contextValue = useMemo<ShellContextType>(
+    () => ({
+      mobileOpen,
+      setMobileOpen,
+      toggleMobile,
+      collapsed,
+      setCollapsed,
+      toggleCollapsed,
+      tooltipsEnabled,
+      setTooltipsEnabled,
+      toggleTooltips,
+      commandOpen,
+      setCommandOpen,
+      shortcutsOpen,
+      setShortcutsOpen,
+      calculatorOpen,
+      setCalculatorOpen,
+      toggleCalculator,
+      notificationsOpen,
+      setNotificationsOpen,
+      storeSwitcherOpen,
+      setStoreSwitcherOpen,
+      isOnline,
+      storeName,
+      currentStore,
+      allowedStores,
+      userName,
+      userEmail,
+      userId,
+      tenantId,
+      permissions: permissionSet,
+    }),
+    [
+      mobileOpen,
+      toggleMobile,
+      collapsed,
+      setCollapsed,
+      toggleCollapsed,
+      tooltipsEnabled,
+      setTooltipsEnabled,
+      toggleTooltips,
+      commandOpen,
+      shortcutsOpen,
+      calculatorOpen,
+      toggleCalculator,
+      notificationsOpen,
+      storeSwitcherOpen,
+      isOnline,
+      storeName,
+      currentStore,
+      allowedStores,
+      userName,
+      userEmail,
+      userId,
+      tenantId,
+      permissionSet,
+    ],
+  );
+
   return (
-    <ShellContext.Provider
-      value={{
-        mobileOpen,
-        setMobileOpen,
-        toggleMobile,
-        collapsed,
-        setCollapsed,
-        toggleCollapsed,
-        tooltipsEnabled,
-        setTooltipsEnabled,
-        toggleTooltips,
-        commandOpen,
-        setCommandOpen,
-        shortcutsOpen,
-        setShortcutsOpen,
-        calculatorOpen,
-        setCalculatorOpen,
-        toggleCalculator,
-        notificationsOpen,
-        setNotificationsOpen,
-        storeSwitcherOpen,
-        setStoreSwitcherOpen,
-        isOnline,
-        storeName,
-        currentStore,
-        allowedStores,
-        userName,
-        userEmail,
-        userId,
-        tenantId,
-        permissions: permissionSet,
-      }}
-    >
+    <ShellContext.Provider value={contextValue}>
       <KeyboardProvider profile={getShortcutProfile(currentStore)} permissions={permissionSet}>
         <ShellKeyBindings />
         {children}
