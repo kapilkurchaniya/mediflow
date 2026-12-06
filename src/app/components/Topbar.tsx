@@ -141,7 +141,7 @@ export function Topbar() {
   }));
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 sm:gap-4 border-b border-ink-200/50 bg-white/60 px-3 sm:px-6 backdrop-blur-2xl print:hidden select-none">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 sm:gap-4 border-b border-ink-200/70 bg-white/95 px-3 sm:px-6 print:hidden select-none">
       {/* Mobile Hamburger Menu Toggle */}
       <button
         type="button"
