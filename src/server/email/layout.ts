@@ -27,12 +27,12 @@ export function formatEmailINR(paise: number): string {
 
 export type EmailBadgeTone = "brand" | "info" | "success" | "warning" | "danger";
 
-const BADGE_STYLES: Record<EmailBadgeTone, { bg: string; border: string; text: string }> = {
-  brand: { bg: "#eefaf5", border: "#ade3cc", text: "#115e48" },
-  info: { bg: "#eff6ff", border: "#bfdbfe", text: "#1d4ed8" },
-  success: { bg: "#ecfdf5", border: "#a7f3d0", text: "#047857" },
-  warning: { bg: "#fffbeb", border: "#fde68a", text: "#b45309" },
-  danger: { bg: "#fef2f2", border: "#fecaca", text: "#b91c1c" },
+const BADGE_STYLES: Record<EmailBadgeTone, { bg: string; border: string; text: string; accent: string }> = {
+  brand: { bg: "#eefaf5", border: "#ade3cc", text: "#115e48", accent: "#137657" },
+  info: { bg: "#eff6ff", border: "#bfdbfe", text: "#1d4ed8", accent: "#2563eb" },
+  success: { bg: "#ecfdf5", border: "#a7f3d0", text: "#047857", accent: "#059669" },
+  warning: { bg: "#fffbeb", border: "#fde68a", text: "#b45309", accent: "#d97706" },
+  danger: { bg: "#fef2f2", border: "#fecaca", text: "#b91c1c", accent: "#dc2626" },
 };
 
 export interface EmailLayoutOptions {
@@ -54,7 +54,7 @@ export function renderEmailLayout(opts: EmailLayoutOptions): string {
   const safeBrandContext = opts.brandContext ? escapeHtml(opts.brandContext) : "Pharmacy Operating System";
   const safeFooterNote = opts.footerNote
     ? escapeHtml(opts.footerNote)
-    : "Sent automatically by MediFlow · Billing, Inventory, GST & Accounting for Modern Indian Pharmacies.";
+    : "Sent because of activity in your MediFlow pharmacy workspace.";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -64,24 +64,37 @@ export function renderEmailLayout(opts: EmailLayoutOptions): string {
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <title>${safeTitle}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f7f8fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#14171d;-webkit-font-smoothing:antialiased;">
-  <!-- Hidden inbox preview text -->
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${safePreheader}</div>
+<body style="margin:0;padding:0;background-color:#f3f5f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#14171d;-webkit-font-smoothing:antialiased;">
+  <!-- Preheader snippet (avoid opacity:0 / display:none to stay spam-filter friendly) -->
+  <div style="max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:#f3f5f8;mso-hide:all;">
+    ${safePreheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
 
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f7f8fa;padding:28px 12px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f5f8;padding:32px 14px;">
     <tr>
       <td align="center">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
           <!-- Header -->
           <tr>
-            <td style="padding:0 4px 16px 4px;">
+            <td style="padding:0 6px 18px 6px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="left" style="vertical-align:middle;">
-                    <span style="display:inline-block;background-color:#137657;color:#ffffff;font-weight:700;font-size:15px;letter-spacing:-0.01em;padding:6px 12px;border-radius:8px;">MediFlow</span>
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" valign="middle" width="30" height="30" style="background-color:#137657;border-radius:8px;color:#ffffff;font-weight:800;font-size:15px;line-height:30px;text-align:center;">
+                          M
+                        </td>
+                        <td style="padding-left:10px;font-size:16px;font-weight:700;letter-spacing:-0.02em;color:#0b0d11;">
+                          MediFlow
+                        </td>
+                      </tr>
+                    </table>
                   </td>
-                  <td align="right" style="vertical-align:middle;font-size:12px;color:#6b7280;">
-                    ${safeBrandContext}
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="display:inline-block;background-color:#ffffff;border:1px solid #e2e6ed;color:#4b5260;font-size:11.5px;font-weight:500;padding:4px 10px;border-radius:999px;">
+                      ${safeBrandContext}
+                    </span>
                   </td>
                 </tr>
               </table>
@@ -90,7 +103,7 @@ export function renderEmailLayout(opts: EmailLayoutOptions): string {
 
           <!-- Main Card -->
           <tr>
-            <td style="background-color:#ffffff;border:1px solid #e7e9ee;border-radius:14px;padding:32px 28px;">
+            <td style="background-color:#ffffff;border:1px solid #e2e6ed;border-top:4px solid ${badgeStyle.accent};border-radius:14px;padding:34px 30px 30px 30px;box-shadow:0 2px 10px rgba(16,24,40,0.04);">
               ${
                 opts.badge
                   ? `<div style="margin-bottom:14px;">
@@ -100,12 +113,12 @@ export function renderEmailLayout(opts: EmailLayoutOptions): string {
                     </div>`
                   : ""
               }
-              <h1 style="margin:0 0 8px 0;font-size:22px;line-height:1.3;font-weight:700;color:#14171d;letter-spacing:-0.01em;">
+              <h1 style="margin:0 0 8px 0;font-size:23px;line-height:1.28;font-weight:700;color:#0b0d11;letter-spacing:-0.015em;">
                 ${safeTitle}
               </h1>
               ${
                 safeSubtitle
-                  ? `<p style="margin:0 0 22px 0;font-size:14px;line-height:1.55;color:#4b5260;">${safeSubtitle}</p>`
+                  ? `<p style="margin:0 0 22px 0;font-size:14px;line-height:1.55;color:#5a6270;">${safeSubtitle}</p>`
                   : `<div style="height:14px;"></div>`
               }
 
@@ -115,12 +128,12 @@ export function renderEmailLayout(opts: EmailLayoutOptions): string {
 
           <!-- Footer -->
           <tr>
-            <td style="padding:18px 8px 0 8px;text-align:center;">
-              <p style="margin:0 0 6px 0;font-size:12px;line-height:1.5;color:#6b7280;">
+            <td style="padding:20px 10px 0 10px;text-align:center;">
+              <p style="margin:0 0 6px 0;font-size:12px;line-height:1.55;color:#5a6270;">
                 ${safeFooterNote}
               </p>
-              <p style="margin:0;font-size:11px;color:#9aa1ae;">
-                Please do not share one-time security links with anyone.
+              <p style="margin:0;font-size:11.5px;line-height:1.5;color:#8a92a0;">
+                MediFlow Pharmacy ERP &middot; Billing, Inventory, GST &amp; Accounting
               </p>
             </td>
           </tr>
@@ -135,12 +148,23 @@ export function renderEmailLayout(opts: EmailLayoutOptions): string {
 export function renderPrimaryButton(label: string, url: string): string {
   const safeLabel = escapeHtml(label);
   const safeUrl = escapeHtml(url);
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 18px 0;">
     <tr>
-      <td align="center" bgcolor="#137657" style="border-radius:8px;">
-        <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;background-color:#137657;">
-          ${safeLabel}
-        </a>
+      <td align="left">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" bgcolor="#137657" style="border-radius:9px;">
+              <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:9px;background-color:#137657;">
+                ${safeLabel} &rarr;
+              </a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding-top:10px;font-size:11.5px;line-height:1.5;color:#6b7280;word-break:break-all;">
+        If the button doesn&rsquo;t open, copy this link: <a href="${safeUrl}" style="color:#137657;text-decoration:underline;">${safeUrl}</a>
       </td>
     </tr>
   </table>`;
@@ -152,17 +176,17 @@ export function renderKeyValueCard(
   const body = rows
     .map(
       (r, idx) => `<tr>
-        <td style="padding:9px 14px;font-size:13px;color:#6b7280;${
-          idx > 0 ? "border-top:1px solid #eff1f4;" : ""
+        <td style="padding:10px 16px;font-size:13px;color:#5a6270;${
+          idx > 0 ? "border-top:1px solid #eef0f4;" : ""
         }">${escapeHtml(r.label)}</td>
-        <td align="right" style="padding:9px 14px;font-size:13px;color:#14171d;font-variant-numeric:tabular-nums;${
+        <td align="right" style="padding:10px 16px;font-size:13.5px;color:#0b0d11;font-variant-numeric:tabular-nums;${
           r.bold ? "font-weight:700;" : "font-weight:500;"
-        }${idx > 0 ? "border-top:1px solid #eff1f4;" : ""}">${escapeHtml(r.value)}</td>
+        }${idx > 0 ? "border-top:1px solid #eef0f4;" : ""}">${escapeHtml(r.value)}</td>
       </tr>`,
     )
     .join("");
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;background-color:#fcfcfd;border:1px solid #e7e9ee;border-radius:10px;border-collapse:separate;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;background-color:#fafbfc;border:1px solid #e5e8ef;border-radius:10px;border-collapse:separate;">
     ${body}
   </table>`;
 }
@@ -174,7 +198,7 @@ export function renderDataTable(
   const ths = headers
     .map(
       (h) =>
-        `<th align="${h.align ?? "left"}" style="padding:9px 10px;background-color:#f7f8fa;border-bottom:1px solid #e7e9ee;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#6b7280;">${escapeHtml(h.label)}</th>`,
+        `<th align="${h.align ?? "left"}" style="padding:10px 12px;background-color:#f6f7f9;border-bottom:1px solid #e5e8ef;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:#5a6270;">${escapeHtml(h.label)}</th>`,
     )
     .join("");
 
@@ -183,8 +207,8 @@ export function renderDataTable(
       const tds = cells
         .map(
           (cell, colIdx) =>
-            `<td align="${headers[colIdx]?.align ?? "left"}" style="padding:9px 10px;font-size:12.5px;color:#22262f;font-variant-numeric:tabular-nums;${
-              rowIdx > 0 ? "border-top:1px solid #eff1f4;" : ""
+            `<td align="${headers[colIdx]?.align ?? "left"}" style="padding:10px 12px;font-size:12.5px;color:#22262f;font-variant-numeric:tabular-nums;${
+              rowIdx > 0 ? "border-top:1px solid #eef0f4;" : ""
             }">${escapeHtml(cell)}</td>`,
         )
         .join("");
@@ -192,7 +216,7 @@ export function renderDataTable(
     })
     .join("");
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;border:1px solid #e7e9ee;border-radius:10px;border-collapse:separate;overflow:hidden;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;border:1px solid #e5e8ef;border-radius:10px;border-collapse:separate;overflow:hidden;">
     <thead><tr>${ths}</tr></thead>
     <tbody>${trs}</tbody>
   </table>`;
@@ -203,16 +227,19 @@ export function renderCallout(
   title: string,
   message: string,
 ): string {
-  const palette: Record<"info" | "success" | "warning" | "danger", { bg: string; border: string; title: string; text: string }> = {
-    info: { bg: "#eff6ff", border: "#bfdbfe", title: "#1e40af", text: "#1e3a8a" },
-    success: { bg: "#ecfdf5", border: "#a7f3d0", title: "#065f46", text: "#047857" },
-    warning: { bg: "#fffbeb", border: "#fde68a", title: "#92400e", text: "#b45309" },
-    danger: { bg: "#fef2f2", border: "#fecaca", title: "#991b1b", text: "#b91c1c" },
+  const palette: Record<
+    "info" | "success" | "warning" | "danger",
+    { bg: string; border: string; left: string; title: string; text: string }
+  > = {
+    info: { bg: "#f4f8ff", border: "#dbe7fe", left: "#2563eb", title: "#1e40af", text: "#1e3a8a" },
+    success: { bg: "#f0fdf7", border: "#c6f3dd", left: "#059669", title: "#065f46", text: "#047857" },
+    warning: { bg: "#fffcf0", border: "#fde8a8", left: "#d97706", title: "#92400e", text: "#9a3412" },
+    danger: { bg: "#fef5f5", border: "#fed7d7", left: "#dc2626", title: "#991b1b", text: "#991b1b" },
   };
   const c = palette[tone];
-  return `<div style="margin:18px 0;padding:12px 14px;background-color:${c.bg};border:1px solid ${c.border};border-radius:10px;">
+  return `<div style="margin:18px 0;padding:13px 15px;background-color:${c.bg};border:1px solid ${c.border};border-left:3px solid ${c.left};border-radius:10px;">
     <div style="font-size:13px;font-weight:700;color:${c.title};margin-bottom:4px;">${escapeHtml(title)}</div>
-    <div style="font-size:12.5px;line-height:1.5;color:${c.text};">${escapeHtml(message)}</div>
+    <div style="font-size:12.5px;line-height:1.55;color:${c.text};">${escapeHtml(message)}</div>
   </div>`;
 }
 
@@ -220,12 +247,12 @@ export function renderBulletList(items: Array<{ title: string; detail: string }>
   const rows = items
     .map(
       (item, idx) => `<tr>
-        <td valign="top" width="24" style="padding:${idx === 0 ? "0" : "10px"} 8px 0 0;">
-          <span style="display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;background-color:#eefaf5;border:1px solid #ade3cc;color:#137657;font-size:11px;font-weight:700;">${idx + 1}</span>
+        <td valign="top" width="28" style="padding:${idx === 0 ? "0" : "12px"} 10px 0 0;">
+          <span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:999px;background-color:#eefaf5;border:1px solid #ade3cc;color:#137657;font-size:11.5px;font-weight:700;">${idx + 1}</span>
         </td>
-        <td valign="top" style="padding:${idx === 0 ? "0" : "10px"} 0 0 0;">
-          <div style="font-size:13.5px;font-weight:600;color:#14171d;">${escapeHtml(item.title)}</div>
-          <div style="font-size:12.5px;line-height:1.5;color:#4b5260;margin-top:2px;">${escapeHtml(item.detail)}</div>
+        <td valign="top" style="padding:${idx === 0 ? "0" : "12px"} 0 0 0;">
+          <div style="font-size:13.5px;font-weight:600;color:#0b0d11;">${escapeHtml(item.title)}</div>
+          <div style="font-size:12.5px;line-height:1.55;color:#4b5260;margin-top:2px;">${escapeHtml(item.detail)}</div>
         </td>
       </tr>`,
     )

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   User,
   Sliders,
+  Mail,
 } from "lucide-react";
 import Link from "next/link";
 import { requireAuth } from "@/server/auth";
@@ -127,6 +128,22 @@ export default async function SettingsPage() {
               </div>
             </div>
           </div>
+
+          {/* Email & SMTP Link Card */}
+          <Link
+            href="/dashboard/settings/email"
+            className="card p-5 space-y-2 hover:border-brand-300 transition-colors block group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-ink-900 group-hover:text-brand-700 flex items-center gap-2 text-sm">
+                <Mail className="w-4 h-4 text-brand-600" /> Email &amp; SMTP Delivery
+              </span>
+              <span className="text-xs text-brand-600 font-semibold group-hover:underline">Configure →</span>
+            </div>
+            <p className="text-[12px] text-ink-500 leading-relaxed">
+              Toggle auto-emailed GST receipts, POs &amp; Z-Reports, test SMTP, and view email delivery logs.
+            </p>
+          </Link>
 
           {/* GSP & E-Invoice Integration Link Card */}
           <Link

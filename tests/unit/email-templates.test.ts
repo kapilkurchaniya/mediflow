@@ -8,8 +8,12 @@ import {
   buildPurchaseOrderEmail,
   buildShiftZReportEmail,
   buildStaffInviteEmail,
+  buildVerifyEmail,
+  buildPasswordChangedAlertEmail,
+  buildAccountLockoutAlertEmail,
   buildWelcomeEmail,
 } from "@/server/email/templates";
+import { generateGstInvoicePdf, generatePurchaseOrderPdf } from "@/server/email/pdf";
 
 describe("email layout & templates", () => {
   it("escapes HTML special characters safely", () => {
@@ -141,5 +145,55 @@ describe("email layout & templates", () => {
     expect(licMail.subject).toContain("1 license/registration expiry warning");
     expect(licMail.html).toContain("DL-12345");
     expect(licMail.text).toContain("14d left");
+  });
+
+  it("builds auth security emails (verify, password changed, lockout)", () => {
+    const verify = buildVerifyEmail({
+      userName: "Kapil",
+      verifyUrl: "https://mediflowww.vercel.app/verify-email/abc",
+      expiresHours: 24,
+    });
+    expect(verify.subject).toContain("Verify your email");
+    expect(verify.html).toContain("Verify Email Address");
+
+    const pwChanged = buildPasswordChangedAlertEmail({
+      userName: "Kapil",
+      changedAtText: "7 Dec 2026, 08:00 pm",
+    });
+    expect(pwChanged.subject).toContain("password was changed");
+    expect(pwChanged.text).toContain("7 Dec 2026");
+
+    const lockout = buildAccountLockoutAlertEmail({
+      email: "kapil@example.com",
+      lockedMinutes: 15,
+      ipAddress: "1.2.3.4",
+    });
+    expect(lockout.subject).toContain("Temporary sign-in lock");
+    expect(lockout.html).toContain("1.2.3.4");
+  });
+
+  it("generates valid PDF buffers for GST invoices and Purchase Orders", async () => {
+    const invPdf = await generateGstInvoicePdf({
+      storeName: "City Medicos",
+      storeGstin: "27AABCU9603R1ZM",
+      invoiceNo: "INV-001",
+      invoiceDate: "7 Dec 2026",
+      customerName: "Ramesh",
+      items: [{ name: "Dolo 650", qty: 2, mrpPaise: 3000, totalPaise: 6000 }],
+      subtotalPaise: 5714,
+      gstPaise: 286,
+      totalPaise: 6000,
+      paymentSummary: "Paid",
+    });
+    expect(invPdf.subarray(0, 4).toString()).toBe("%PDF");
+
+    const poPdf = await generatePurchaseOrderPdf({
+      storeName: "City Medicos",
+      poNumber: "PO-001",
+      supplierName: "Apex Pharma",
+      items: [{ name: "Dolo 650", qty: 10, ratePaise: 2000, amountPaise: 20000 }],
+      totalPaise: 20000,
+    });
+    expect(poPdf.subarray(0, 4).toString()).toBe("%PDF");
   });
 });

@@ -191,6 +191,10 @@ const STATIC_ROUTE_CATALOG: Record<string, RouteMeta> = {
     title: "WhatsApp Business Integration",
     description: "Configure WhatsApp API credentials and automated invoice/reminder delivery.",
   },
+  "/dashboard/settings/email": {
+    title: "Email & SMTP Settings",
+    description: "Manage automated email triggers, custom store SMTP, test emails & delivery logs.",
+  },
   "/dashboard/settings/schemes/new": {
     title: "New Trade Scheme",
     description: "Define a supplier free-quantity bonus scheme (e.g. 10+1) or promotional discount.",

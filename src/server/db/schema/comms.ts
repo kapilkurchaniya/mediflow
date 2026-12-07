@@ -163,6 +163,51 @@ export const reminders = pgTable(
   ],
 );
 
+export const emailConfigs = pgTable(
+  "email_configs",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    autoReceipt: boolean("auto_receipt").notNull().default(true),
+    autoPo: boolean("auto_po").notNull().default(true),
+    autoShiftZReport: boolean("auto_shift_z_report").notNull().default(true),
+    autoOwnerDigest: boolean("auto_owner_digest").notNull().default(true),
+    replyToEmail: text("reply_to_email"),
+    customSmtpHost: text("custom_smtp_host"),
+    customSmtpPort: integer("custom_smtp_port").default(587),
+    customSmtpSecure: boolean("custom_smtp_secure").notNull().default(false),
+    customSmtpUser: text("custom_smtp_user"),
+    customSmtpPassEnc: text("custom_smtp_pass_enc"),
+    customSmtpFrom: text("custom_smtp_from"),
+    isCustomSmtpActive: boolean("is_custom_smtp_active").notNull().default(false),
+    updatedAt: updatedAt(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("email_configs_tenant_uq").on(t.tenantId)],
+);
+
+export const emailLogs = pgTable(
+  "email_logs",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    storeId: uuid("store_id"),
+    toEmail: text("to_email").notNull(),
+    subject: text("subject").notNull(),
+    template: text("template").notNull().default("custom"),
+    status: text("status").notNull().default("sent"), // sent | preview | failed
+    messageId: text("message_id"),
+    error: text("error"),
+    htmlBody: text("html_body"),
+    textBody: text("text_body"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("email_logs_tenant_created_idx").on(t.tenantId, t.createdAt),
+    index("email_logs_status_idx").on(t.tenantId, t.status),
+  ],
+);
+
 export type WhatsAppConfig = typeof whatsappConfigs.$inferSelect;
 export type NewWhatsAppConfig = typeof whatsappConfigs.$inferInsert;
 export type WhatsAppTemplate = typeof whatsappTemplates.$inferSelect;
@@ -175,3 +220,7 @@ export type SmsTemplate = typeof smsTemplates.$inferSelect;
 export type NewSmsTemplate = typeof smsTemplates.$inferInsert;
 export type Reminder = typeof reminders.$inferSelect;
 export type NewReminder = typeof reminders.$inferInsert;
+export type EmailConfig = typeof emailConfigs.$inferSelect;
+export type NewEmailConfig = typeof emailConfigs.$inferInsert;
+export type EmailLog = typeof emailLogs.$inferSelect;
+export type NewEmailLog = typeof emailLogs.$inferInsert;

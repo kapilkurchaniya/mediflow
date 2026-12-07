@@ -15,6 +15,7 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   registerAction: "creates a new pharmacy",
   requestPasswordResetAction: "public: sends a one-time password reset email without leaking account existence",
   resetPasswordAction: "public: resets password using a single-use SHA-256 hashed reset token",
+  resendVerificationEmailAction: "any signed-in user resends verification link for their OWN email (uses requireAuth)",
   completeGoogleSignupAction: "public: completes Google OAuth pharmacy registration authenticated by signed HttpOnly signup cookie",
   unlinkGoogleAccountAction: "any signed-in user unlinks their OWN Google account (requires requireAuth and an existing password)",
   logoutAction: "ends the session",

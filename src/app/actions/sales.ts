@@ -15,6 +15,10 @@ import {
   type HoldSaleInput,
 } from "@/server/domain/sales/held";
 import { cancelSale } from "@/server/domain/sales/cancel-sale";
+import { generateReceiptToken } from "@/lib/receipt-token";
+import { getAppBaseUrl, sendEmail } from "@/server/email/mailer";
+import { buildCustomerReceiptEmail } from "@/server/email/templates";
+import { generateGstInvoicePdf } from "@/server/email/pdf";
 import {
   returnSale,
   getReturnableSaleDetails,
@@ -490,4 +494,95 @@ export async function getSaleReturnById(id: string) {
     tenant: tenantRows[0] ?? null,
     gstDoc: gstDocRows[0] ?? null,
   };
+}
+
+export async function emailSaleReceiptAction(input: {
+  saleId: string;
+  email: string;
+}): Promise<{ success: boolean; mode?: string; error?: string }> {
+  const auth = await checkPermission("sale.view");
+  if (!auth.ok) return { success: false, error: auth.error };
+  const ctx = auth.ctx;
+
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes("@")) {
+    return { success: false, error: "Enter a valid email address." };
+  }
+
+  const detail = await getSaleById(input.saleId);
+  if (!detail) return { success: false, error: "Invoice not found." };
+
+  const { sale, items, customer, store } = detail;
+  const token = generateReceiptToken({
+    saleId: sale.id,
+    tenantId: ctx.tenantId,
+    expiresInDays: 90,
+  });
+  const receiptUrl = `${getAppBaseUrl()}/r/${token}`;
+  const invoiceDate = new Date(sale.createdAt).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const subtotalPaise = sale.taxableAmount ?? sale.grossAmount ?? sale.totalAmount ?? 0;
+  const gstPaise = (sale.cgst ?? 0) + (sale.sgst ?? 0) + (sale.igst ?? 0);
+  const totalPaise = sale.totalAmount ?? 0;
+  const paymentSummary =
+    (sale.creditAmount ?? 0) > 0 && (sale.paidAmount ?? 0) === 0
+      ? "Credit / Udhaar"
+      : (sale.creditAmount ?? 0) > 0
+        ? "Part-Paid + Udhaar"
+        : "Paid";
+
+  const rendered = buildCustomerReceiptEmail({
+    customerName: customer?.name || sale.customerName || "Valued Customer",
+    storeName: store?.name || "MediFlow Pharmacy",
+    storeGstin: store?.gstin,
+    invoiceNo: sale.invoiceNo || "INV-COUNTER",
+    invoiceDate,
+    subtotalPaise,
+    gstPaise,
+    totalPaise,
+    paymentSummary,
+    receiptUrl,
+  });
+
+  const pdfBuffer = await generateGstInvoicePdf({
+    storeName: store?.name || "MediFlow Pharmacy",
+    storeGstin: store?.gstin,
+    storeAddress: store?.address,
+    invoiceNo: sale.invoiceNo || "INV-COUNTER",
+    invoiceDate,
+    customerName: customer?.name || sale.customerName || "Valued Customer",
+    items: items.map((it) => ({
+      name: it.medicineName,
+      qty: it.qty,
+      mrpPaise: it.mrp ?? 0,
+      totalPaise: it.totalAmount ?? 0,
+    })),
+    subtotalPaise,
+    gstPaise,
+    totalPaise,
+    paymentSummary,
+  });
+
+  const res = await sendEmail({
+    to: cleanEmail,
+    ...rendered,
+    tenantId: ctx.tenantId,
+    storeId: sale.storeId,
+    template: "customer.receipt.manual",
+    attachments: [
+      {
+        filename: `${(sale.invoiceNo || "Invoice").replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+      },
+    ],
+  });
+
+  if (res.mode === "smtp" && !res.sent) {
+    return { success: false, error: res.error || "Failed to send email." };
+  }
+  return { success: true, mode: res.mode };
 }

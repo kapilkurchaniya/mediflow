@@ -2,6 +2,7 @@ import { db, schema } from "@/server/db";
 import { eq } from "drizzle-orm";
 import { WhatsAppService } from "@/server/domain/whatsapp";
 import { generateReceiptToken } from "@/lib/receipt-token";
+import { getAppBaseUrl } from "@/server/email/mailer";
 
 export async function handleWhatsAppReceipt(event: {
   tenantId: string;
@@ -43,8 +44,7 @@ export async function handleWhatsAppReceipt(event: {
     expiresInDays: 90,
   });
 
-  const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.mediflow.in";
-  const publicReceiptUrl = `${appBaseUrl}/r/${token}`;
+  const publicReceiptUrl = `${getAppBaseUrl()}/r/${token}`;
 
   const res = await WhatsAppService.sendInvoiceReceipt({
     tenantId: event.tenantId,

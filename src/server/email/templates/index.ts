@@ -526,3 +526,121 @@ export {
   buildB2BInvoiceEmail,
   buildOwnerDailyDigestEmail,
 } from "./wave2";
+
+// ─── Auth Security Emails (Email Verify, Password Changed, Lockout) ──────────
+
+export function buildVerifyEmail(input: {
+  userName: string;
+  verifyUrl: string;
+  expiresHours: number;
+}): RenderedEmail {
+  const subject = "Verify your email address for MediFlow";
+  const bodyHtml = `
+    <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#22262f;">
+      Hi <strong>${escapeHtml(input.userName)}</strong>,
+    </p>
+    <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#22262f;">
+      Please confirm your email address to secure your MediFlow pharmacy account.
+    </p>
+    ${renderPrimaryButton("Verify Email Address", input.verifyUrl)}
+    ${renderCallout(
+      "info",
+      `Valid for ${input.expiresHours} hours`,
+      "If you did not create a MediFlow account, you can safely ignore this email.",
+    )}
+  `;
+
+  const html = renderEmailLayout({
+    preheader: `Confirm your email address for MediFlow (valid for ${input.expiresHours} hours).`,
+    badge: "Verify Email",
+    badgeTone: "brand",
+    title: "Confirm your email address",
+    subtitle: "Account security verification",
+    bodyHtml,
+  });
+
+  const text = [
+    `Hi ${input.userName},`,
+    "",
+    `Please verify your email address for MediFlow (valid for ${input.expiresHours} hours):`,
+    input.verifyUrl,
+  ].join("\n");
+
+  return { subject, html, text };
+}
+
+export function buildPasswordChangedAlertEmail(input: {
+  userName: string;
+  changedAtText: string;
+}): RenderedEmail {
+  const subject = "Security Alert: Your MediFlow password was changed";
+  const bodyHtml = `
+    <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#22262f;">
+      Hi <strong>${escapeHtml(input.userName)}</strong>,
+    </p>
+    <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#22262f;">
+      Your MediFlow account password was updated on <strong>${escapeHtml(input.changedAtText)}</strong>.
+    </p>
+    ${renderCallout(
+      "warning",
+      "Didn't make this change?",
+      "Reset your password immediately from the sign-in page and contact your pharmacy administrator.",
+    )}
+  `;
+
+  const html = renderEmailLayout({
+    preheader: `Your MediFlow password was updated on ${input.changedAtText}.`,
+    badge: "Security Notice",
+    badgeTone: "warning",
+    title: "Password updated",
+    subtitle: "Account security confirmation",
+    bodyHtml,
+  });
+
+  const text = [
+    `Hi ${input.userName},`,
+    `Your MediFlow password was changed on ${input.changedAtText}.`,
+    "If you did not make this change, reset your password immediately.",
+  ].join("\n");
+
+  return { subject, html, text };
+}
+
+export function buildAccountLockoutAlertEmail(input: {
+  email: string;
+  lockedMinutes: number;
+  ipAddress?: string | null;
+}): RenderedEmail {
+  const subject = "Security Alert: Temporary sign-in lock on your MediFlow account";
+  const bodyHtml = `
+    <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#22262f;">
+      Multiple consecutive failed sign-in attempts were detected for <strong>${escapeHtml(input.email)}</strong>${
+        input.ipAddress ? ` from IP <strong>${escapeHtml(input.ipAddress)}</strong>` : ""
+      }.
+    </p>
+    ${renderCallout(
+      "danger",
+      `Account locked for ${input.lockedMinutes} minutes`,
+      "To protect your pharmacy data, sign-in is temporarily paused. If this wasn't you, consider resetting your password once the cooldown ends.",
+    )}
+  `;
+
+  const html = renderEmailLayout({
+    preheader: `Sign-in temporarily locked for ${input.lockedMinutes} minutes due to repeated failed attempts.`,
+    badge: "Security Alert",
+    badgeTone: "danger",
+    title: "Temporary sign-in lock",
+    subtitle: input.email,
+    bodyHtml,
+  });
+
+  const text = [
+    `Security Alert for ${input.email}`,
+    `Your MediFlow account was temporarily locked for ${input.lockedMinutes} minutes after repeated failed sign-in attempts.`,
+    input.ipAddress ? `Source IP: ${input.ipAddress}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return { subject, html, text };
+}
