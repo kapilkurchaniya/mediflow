@@ -27,6 +27,7 @@ import {
 } from "@/server/domain/e-invoice";
 import { writeAudit } from "@/server/audit";
 import { enqueue } from "@/server/jobs/outbox";
+import { sendEmail } from "@/server/email/mailer";
 import { buildB2BInvoiceEmail } from "@/server/email/templates";
 
 export async function getTenantGstinsAction() {
@@ -269,6 +270,58 @@ export async function generateEInvoiceAction(gstDocumentId: string) {
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+export async function emailB2BInvoiceAction(input: {
+  gstDocumentId: string;
+  email: string;
+}): Promise<{ success: boolean; mode?: string; error?: string }> {
+  const ctx = await requirePermission("gst.view");
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes("@")) {
+    return { success: false, error: "Enter a valid buyer email address." };
+  }
+
+  const [gstDoc] = await db
+    .select()
+    .from(schema.gstDocuments)
+    .where(and(eq(schema.gstDocuments.id, input.gstDocumentId), eq(schema.gstDocuments.tenantId, ctx.tenantId)))
+    .limit(1);
+
+  if (!gstDoc) return { success: false, error: "GST invoice not found." };
+
+  const [store] = await db
+    .select({ name: schema.stores.name, gstin: schema.stores.gstin })
+    .from(schema.stores)
+    .where(eq(schema.stores.id, gstDoc.storeId))
+    .limit(1);
+
+  const rendered = buildB2BInvoiceEmail({
+    buyerName: gstDoc.partyName || "Buyer",
+    buyerGstin: gstDoc.partyGstin,
+    storeName: store?.name || "MediFlow Pharmacy",
+    storeGstin: store?.gstin,
+    invoiceNo: gstDoc.docNo,
+    invoiceDate: String(gstDoc.docDate),
+    taxablePaise: gstDoc.taxableAmount ?? 0,
+    gstPaise: (gstDoc.cgst ?? 0) + (gstDoc.sgst ?? 0) + (gstDoc.igst ?? 0),
+    totalPaise: gstDoc.total ?? 0,
+    irn: gstDoc.irn,
+    ackNo: gstDoc.ackNo,
+  });
+
+  const res = await sendEmail({
+    to: cleanEmail,
+    ...rendered,
+    tenantId: ctx.tenantId,
+    storeId: gstDoc.storeId,
+    template: "gst.b2b_invoice.manual",
+  });
+
+  if (res.mode === "smtp" && !res.sent) {
+    return { success: false, error: res.error || "Failed to send B2B invoice email." };
+  }
+  return { success: true, mode: res.mode };
 }
 
 export async function cancelEInvoiceAction(
