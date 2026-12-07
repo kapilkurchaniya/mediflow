@@ -18,7 +18,9 @@ import {
   generateEInvoiceAction,
   cancelEInvoiceAction,
   generateEWayBillAction,
+  emailB2BInvoiceAction,
 } from "@/app/actions/gst";
+import { EmailSendModalButton } from "@/app/components/EmailSendModalButton";
 import { QrCode as QrCodePreview } from "@/app/components/QrCode";
 
 export interface GstDocItem {
@@ -281,6 +283,13 @@ export function EInvoiceClient({ invoices }: { invoices: GstDocItem[] }) {
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
+                        <EmailSendModalButton
+                          buttonLabel="Email"
+                          buttonClassName="btn btn-ghost text-xs py-1 px-2"
+                          title={`Email B2B Invoice ${inv.docNo}`}
+                          description="Send tax invoice & IRN details to buyer."
+                          onSend={(email) => emailB2BInvoiceAction({ gstDocumentId: inv.id, email })}
+                        />
                         {!inv.irn && inv.status === "active" && (
                           <button
                             type="button"
