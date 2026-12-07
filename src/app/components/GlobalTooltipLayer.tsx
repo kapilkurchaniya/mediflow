@@ -191,9 +191,41 @@ const STATIC_ROUTE_CATALOG: Record<string, RouteMeta> = {
     title: "WhatsApp Business Integration",
     description: "Configure WhatsApp API credentials and automated invoice/reminder delivery.",
   },
+  "/dashboard/sales": {
+    title: "Sales & Invoices",
+    description: "Browse counter bills, filter by payment mode, process returns, and email or print GST invoices.",
+  },
+  "/dashboard/inventory": {
+    title: "Item Master",
+    description: "Search medicines, target segments (General, Male, Female, Kids, Senior), HSN, GST slabs & reorder levels.",
+  },
+  "/dashboard/inventory/batches": {
+    title: "Batches & Stock",
+    description: "Inspect active medicine batches, expiry dates, PTR/MRP margins, and stock valuation.",
+  },
+  "/dashboard/customers/credit": {
+    title: "Customer Udhaar & Dues",
+    description: "Track unpaid customer credit balances, record settlements, and email monthly statements.",
+  },
+  "/dashboard/reports/owner-pulse": {
+    title: "Owner Pulse & Daily KPIs",
+    description: "Executive summary of daily revenue, gross margin, cash/UPI split, and expiry exposure.",
+  },
+  "/dashboard/gst/ims-and-tax": {
+    title: "GST IMS & Tax Summary",
+    description: "Manage Invoice Management System (IMS) actions, GSTR-1/3B tax liability, and TDS summary.",
+  },
+  "/dashboard/help": {
+    title: "Helpdesk & User Manual",
+    description: "Browse step-by-step SOP guides, printable User Manual, keyboard shortcuts & pilot support.",
+  },
+  "/dashboard/help/manual": {
+    title: "Complete User Manual",
+    description: "Full printable MediFlow pharmacy operations manual organized by module.",
+  },
   "/dashboard/settings/email": {
     title: "Email & SMTP Settings",
-    description: "Manage automated email triggers, custom store SMTP, test emails & delivery logs.",
+    description: "Configure store SMTP, automated owner digest, PDF invoice/PO emails, test emails & delivery logs.",
   },
   "/dashboard/settings/schemes/new": {
     title: "New Trade Scheme",
@@ -360,6 +392,11 @@ const COLUMN_DICTIONARY: Record<string, { title: string; description: string }> 
   schedule: { title: "Drug Schedule Classification", description: "Regulatory class (OTC, Schedule H, H1, X, Narcotic) governing prescription rules." },
   doctor: { title: "Prescribing Doctor", description: "Registered medical practitioner (RMP) who issued the prescription." },
   patient: { title: "Patient / Customer", description: "Person for whom the scheduled medicine was prescribed and dispensed." },
+  segment: { title: "Target Segment", description: "Customer demographic tag (General, Male, Female, Kids, Senior) for catalog filtering." },
+  "target segment": { title: "Target Segment", description: "Customer demographic tag (General, Male, Female, Kids, Senior) for catalog filtering." },
+  margin: { title: "Gross Margin", description: "Profit percentage between selling price (excluding GST) and purchase cost (PTR)." },
+  "free qty": { title: "Free Scheme Quantity", description: "Bonus units received free from the distributor under a trade scheme (e.g. 10+1)." },
+  due: { title: "Outstanding Due", description: "Unpaid credit (Udhaar) or supplier payable balance remaining for settlement." },
 };
 
 const TOOLTIP_CANDIDATE_SELECTOR =
@@ -465,6 +502,13 @@ function inferElementTooltip(el: HTMLElement): {
           element: el,
           title: label.length <= 40 ? label : "AI OCR Scan",
           description: "Upload a PDF or photo to extract structured medicine, supplier, or bill layout data using Gemini OCR.",
+        };
+      }
+      if (lower.includes("email") || lower.includes("mail") || lower.includes("digest")) {
+        return {
+          element: el,
+          title: label.length <= 40 ? label : "Send Email",
+          description: "Send transactional email or PDF attachment (Invoice, PO, Statement, or Test) via configured SMTP.",
         };
       }
       if (lower.includes("whatsapp")) {
@@ -678,8 +722,43 @@ export function GlobalTooltipLayer() {
       if (currentElRef.current) hideTooltip();
     };
 
+    const handleFocusIn = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.closest !== "function") return;
+      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return;
+      const candidate = target.closest(TOOLTIP_CANDIDATE_SELECTOR) as HTMLElement | null;
+      if (!candidate) return;
+      const resolved = inferElementTooltip(candidate);
+      if (!resolved) return;
+      const rect = resolved.element.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+
+      let placement: TooltipPlacement = resolved.placement || "top";
+      if (!resolved.placement) {
+        if (resolved.element.closest("aside")) placement = "right";
+        else if (resolved.element.closest("header") || rect.top < 80) placement = "bottom";
+      }
+      currentElRef.current = candidate;
+      setActive({
+        data: {
+          title: resolved.title,
+          description: resolved.description,
+          shortcut: resolved.shortcut,
+          placement,
+          rect,
+        },
+        path: pathnameRef.current,
+      });
+    };
+
+    const handleFocusOut = () => {
+      hideTooltip();
+    };
+
     document.addEventListener("mouseover", handleMouseOver, { passive: true });
     document.addEventListener("mouseout", handleMouseOut, { passive: true });
+    document.addEventListener("focusin", handleFocusIn, { passive: true });
+    document.addEventListener("focusout", handleFocusOut, { passive: true });
     window.addEventListener("scroll", handleScrollOrKey, { capture: true, passive: true });
     window.addEventListener("keydown", handleScrollOrKey, { passive: true });
 
@@ -687,6 +766,8 @@ export function GlobalTooltipLayer() {
       if (timerRef.current) clearTimeout(timerRef.current);
       document.removeEventListener("mouseover", handleMouseOver);
       document.removeEventListener("mouseout", handleMouseOut);
+      document.removeEventListener("focusin", handleFocusIn);
+      document.removeEventListener("focusout", handleFocusOut);
       window.removeEventListener("scroll", handleScrollOrKey, { capture: true });
       window.removeEventListener("keydown", handleScrollOrKey);
     };
