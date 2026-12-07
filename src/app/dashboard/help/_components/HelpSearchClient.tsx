@@ -70,7 +70,7 @@ export function HelpSearchClient({ initialArticles }: HelpSearchClientProps) {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search guides (e.g. 'first bill', 'ask mediflow', 'template ocr', 'grn', 'shift', 'gstr1', 'offline')..."
+          placeholder="Search guides (e.g. 'first bill', 'email smtp', 'ask mediflow', 'grn', 'shift', 'gstr1', 'offline')..."
           className="w-full rounded-xl border border-ink-200 bg-white py-3 pl-10 pr-4 text-sm text-ink-900 placeholder:text-ink-400 shadow-2xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-100"
         />
       </div>

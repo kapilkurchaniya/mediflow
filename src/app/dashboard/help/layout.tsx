@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { BookOpen, LifeBuoy, ArrowLeft } from "lucide-react";
+import { BookOpen, BookMarked, LifeBuoy, ArrowLeft } from "lucide-react";
 import { PilotFeedbackModal } from "./_components/PilotFeedbackModal";
 
 export default function HelpLayout({
@@ -28,18 +28,25 @@ export default function HelpLayout({
                 <span className="text-xs font-semibold text-primary-700">Help Center</span>
               </div>
               <h1 className="text-xl font-bold text-ink-900 tracking-tight mt-0.5">
-                MediFlow Knowledge Base & SOPs
+                MediFlow Helpdesk &amp; User Manual
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 print:hidden">
             <Link
               href="/dashboard/help"
               className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-2xs hover:bg-ink-50"
             >
               <LifeBuoy className="h-3.5 w-3.5 text-primary-600" />
               All Guides
+            </Link>
+            <Link
+              href="/dashboard/help/manual"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-2xs hover:bg-ink-50"
+            >
+              <BookMarked className="h-3.5 w-3.5 text-primary-600" />
+              User Manual
             </Link>
             <PilotFeedbackModal />
           </div>

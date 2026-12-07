@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import {
@@ -14,6 +15,14 @@ import { getPublicReceiptData } from "@/server/domain/sales/public-receipt";
 import { PublicPrintButton } from "./PublicPrintButton";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Digital Pharmacy Receipt",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function PublicReceiptPage({
   params,

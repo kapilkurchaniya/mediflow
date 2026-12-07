@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/server/auth";
@@ -9,6 +10,11 @@ import {
 import { GoogleSignupForm } from "./GoogleSignupForm";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Complete Google Sign-Up",
+  robots: { index: false, follow: false },
+};
 
 export default async function GoogleRegisterPage() {
   const { user } = await getCurrentSession();

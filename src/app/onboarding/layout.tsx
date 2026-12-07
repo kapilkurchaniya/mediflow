@@ -1,8 +1,17 @@
+import type { Metadata } from "next";
 import React from "react";
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/server/auth";
 import { Logo } from "@/app/components/ui";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Store Onboarding",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function OnboardingLayout({
   children,

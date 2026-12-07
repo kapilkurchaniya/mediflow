@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Activity,
@@ -17,6 +18,71 @@ import {
   Store,
   WifiOff,
 } from "lucide-react";
+import {
+  getPublicSiteUrl,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE,
+} from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: SITE_TITLE,
+  },
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: "/",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+};
+
+const siteUrl = getPublicSiteUrl();
+
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      name: SITE_NAME,
+      applicationCategory: "BusinessApplication",
+      applicationSubCategory: "Pharmacy Management & POS Software",
+      operatingSystem: "Web, Windows, macOS, Linux, Android, iOS",
+      url: siteUrl,
+      description: SITE_DESCRIPTION,
+      inLanguage: "en-IN",
+      featureList: [
+        "Offline-first Pharmacy POS Counter Billing",
+        "FEFO Batch-Level Inventory & Expiry Management",
+        "GST Purchase Import & GSTR-1 / GSTR-2B Reconciliation",
+        "Schedule H, H1 & X Narcotics Compliance Registers",
+        "Double-Entry Accounting, Trial Balance & P&L",
+        "Multi-Branch Store Management & Role-Based Access Control",
+      ],
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "INR",
+        description: "Free trial available for Indian pharmacies",
+      },
+    },
+    {
+      "@type": "Organization",
+      name: SITE_NAME,
+      url: siteUrl,
+      logo: `${siteUrl}/icons/icon-512.png`,
+    },
+  ],
+};
 
 const ROLE_WORKFLOWS = [
   {
@@ -54,6 +120,10 @@ const ROLE_WORKFLOWS = [
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-white text-ink-900 flex flex-col selection:bg-brand-100 selection:text-brand-900">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+      />
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-ink-150/80 bg-white/85 backdrop-blur-lg">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">

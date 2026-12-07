@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Activity } from "lucide-react";
 import { db } from "@/server/db";
@@ -6,7 +7,10 @@ import { isGoogleOAuthConfigured } from "@/server/oauth/google";
 import { AcceptInviteForm } from "./AcceptInviteForm";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Join your team | MediFlow" };
+export const metadata: Metadata = {
+  title: "Join your team",
+  robots: { index: false, follow: false },
+};
 
 export default async function InvitePage({
   params,

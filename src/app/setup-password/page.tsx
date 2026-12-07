@@ -1,10 +1,12 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/server/auth";
 import { sanitizeNextPath } from "@/server/oauth/google";
 import { SetupPasswordForm } from "./SetupPasswordForm";
 
-export const metadata = {
-  title: "Set Password — MediFlow",
+export const metadata: Metadata = {
+  title: "Set Password",
+  robots: { index: false, follow: false },
 };
 
 export default async function SetupPasswordPage({

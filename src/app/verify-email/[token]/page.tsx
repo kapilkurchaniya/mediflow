@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { createHash } from "node:crypto";
 import Link from "next/link";
 import { and, eq, gt, isNull } from "drizzle-orm";
@@ -5,6 +6,11 @@ import { CheckCircle2, AlertCircle } from "lucide-react";
 import { db, schema } from "@/server/db";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Verify Email",
+  robots: { index: false, follow: false },
+};
 
 export default async function VerifyEmailPage({
   params,
