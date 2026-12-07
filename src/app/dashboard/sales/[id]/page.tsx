@@ -10,6 +10,7 @@ import { buildWhatsAppDirectUrl, buildInvoiceWhatsAppMessage } from "@/lib/whats
 import { buildWhatsAppDeepLink } from "@/lib/comms/whatsapp-link";
 import { CancelSaleButton } from "./CancelSaleButton";
 import { ReturnSaleButton } from "./ReturnSaleButton";
+import { EmailReceiptButton } from "./EmailReceiptButton";
 
 export const metadata = { title: "Invoice Details" };
 
@@ -105,6 +106,13 @@ export default async function SaleDetailPage({
               >
                 WhatsApp Desktop
               </a>
+            )}
+            {!isCancelled && sale.status === "completed" && (
+              <EmailReceiptButton
+                saleId={sale.id}
+                invoiceNo={sale.invoiceNo}
+                defaultEmail={customer?.email ?? ""}
+              />
             )}
             <Link
               href={`/dashboard/sales/${sale.id}/print?format=thermal`}

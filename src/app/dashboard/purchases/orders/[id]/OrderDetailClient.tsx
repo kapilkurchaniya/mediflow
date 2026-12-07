@@ -24,7 +24,9 @@ import {
   approvePurchaseOrderAction,
   markPurchaseOrderSentAction,
   cancelPurchaseOrderAction,
+  emailPurchaseOrderAction,
 } from "@/app/actions/purchase-orders";
+import { EmailSendModalButton } from "@/app/components/EmailSendModalButton";
 
 export function OrderDetailClient({ po }: { po: PurchaseOrderDetail }) {
   const router = useRouter();
@@ -155,6 +157,15 @@ export function OrderDetailClient({ po }: { po: PurchaseOrderDetail }) {
           >
             <Printer className="w-3.5 h-3.5" /> Print PO
           </Link>
+
+          <EmailSendModalButton
+            buttonLabel="Email PO"
+            buttonClassName="btn btn-secondary text-xs flex items-center gap-1.5"
+            title={`Email Purchase Order ${po.poNo}`}
+            description="Sends itemized PO + PDF attachment to the supplier."
+            defaultEmail={po.supplierEmail ?? ""}
+            onSend={(email) => emailPurchaseOrderAction({ poId: po.id, email })}
+          />
 
           {po.status === "draft" && (
             <>
