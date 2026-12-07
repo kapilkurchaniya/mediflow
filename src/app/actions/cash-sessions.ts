@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/server/db";
 import { requirePermission } from "@/server/rbac";
 import { enqueue } from "@/server/jobs/outbox";
+import { isAutoEmailEnabled, sendEmail } from "@/server/email/mailer";
 import { buildShiftZReportEmail } from "@/server/email/templates";
 import {
   openShift,
@@ -60,10 +61,13 @@ export async function closeShiftAction(input: CloseShiftInput) {
     });
 
     try {
-      const [[tenant], report] = await Promise.all([
-        db.select({ email: schema.tenants.email }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1),
-        getZReport(db, ctx, session.id),
-      ]);
+      const autoZ = await isAutoEmailEnabled(ctx.tenantId, "autoShiftZReport");
+      const [[tenant], report] = autoZ
+        ? await Promise.all([
+            db.select({ email: schema.tenants.email }).from(schema.tenants).where(eq(schema.tenants.id, ctx.tenantId)).limit(1),
+            getZReport(db, ctx, session.id),
+          ])
+        : [[], null];
       const ownerEmail = tenant?.email?.trim();
       if (ownerEmail && report) {
         const fmt = (d: Date | null) =>
@@ -94,10 +98,21 @@ export async function closeShiftAction(input: CloseShiftInput) {
             { mode: "Credit / Udhaar", amountPaise: report.tenders.credit },
           ].filter((t) => t.amountPaise > 0),
         });
-        await enqueue(db, ctx.tenantId, "email.send", {
+        const res = await sendEmail({
           to: ownerEmail,
           ...rendered,
+          tenantId: ctx.tenantId,
+          storeId: ctx.storeId,
+          template: "shift.z_report",
         });
+        if (res.mode === "smtp" && !res.sent) {
+          await enqueue(db, ctx.tenantId, "email.send", {
+            to: ownerEmail,
+            ...rendered,
+            storeId: ctx.storeId,
+            template: "shift.z_report",
+          });
+        }
       }
     } catch {
       // Z-report email failure should never block shift close
