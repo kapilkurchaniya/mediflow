@@ -12,7 +12,13 @@ import { attemptLogin, changePassword } from "@/server/domain/login";
 import { sanitizeNextPath } from "@/server/oauth/google";
 import { writeAudit } from "@/server/audit";
 import { getAppBaseUrl, sendEmail } from "@/server/email/mailer";
-import { buildPasswordResetEmail, buildWelcomeEmail } from "@/server/email/templates";
+import {
+  buildAccountLockoutAlertEmail,
+  buildPasswordChangedAlertEmail,
+  buildPasswordResetEmail,
+  buildVerifyEmail,
+  buildWelcomeEmail,
+} from "@/server/email/templates";
 
 export async function loginAction(prevState: { error?: string; success?: boolean } | null, formData: FormData) {
   const email = (formData.get("email") as string) ?? "";
@@ -23,7 +29,17 @@ export async function loginAction(prevState: { error?: string; success?: boolean
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
 
   const result = await attemptLogin(db, { email, password, ip }, verifyPassword);
-  if (!result.ok) return { error: result.error };
+  if (!result.ok) {
+    if (result.error.toLowerCase().includes("too many")) {
+      const lockoutMail = buildAccountLockoutAlertEmail({
+        email: email.trim().toLowerCase(),
+        lockedMinutes: 15,
+        ipAddress: ip,
+      });
+      void sendEmail({ to: email.trim().toLowerCase(), ...lockoutMail, template: "auth.lockout" }).catch(() => {});
+    }
+    return { error: result.error };
+  }
 
   const token = (await import("@/server/auth")).generateSessionToken();
   await createSession(token, result.userId, result.tenantId, result.storeId);
@@ -64,6 +80,12 @@ export async function setupInitialPasswordAction(
     { action: "update", entityType: "user", entityId: user.id, reason: "Initial password setup completed" },
   );
 
+  const pwMail = buildPasswordChangedAlertEmail({
+    userName: user.name || "User",
+    changedAtText: new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }),
+  });
+  void sendEmail({ to: user.email, ...pwMail, tenantId: session.tenantId, template: "auth.password_changed" }).catch(() => {});
+
   revalidatePath("/dashboard/settings/profile");
   redirect(nextPath);
 }
@@ -85,6 +107,11 @@ export async function changePasswordAction(prevState: { error?: string; success?
     { tenantId: session.tenantId, storeId: session.storeId },
   );
   if (!result.ok) return { error: result.error };
+  const pwMail = buildPasswordChangedAlertEmail({
+    userName: user.name || "User",
+    changedAtText: new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }),
+  });
+  void sendEmail({ to: user.email, ...pwMail, tenantId: session.tenantId, template: "auth.password_changed" }).catch(() => {});
   revalidatePath("/dashboard/settings");
   revalidatePath("/dashboard/settings/profile");
   return {
@@ -163,13 +190,38 @@ export async function registerAction(prevState: { error?: string; success?: bool
     await createSession(token, result.user.id, result.tenant.id, result.store.id);
     await setSessionCookie(token);
 
-    // Non-blocking branded welcome email for the newly registered pharmacy owner
+    // Non-blocking branded welcome + email verification for the newly registered pharmacy owner
     const welcome = buildWelcomeEmail({
       ownerName: result.user.name,
       pharmacyName: result.tenant.name,
       onboardingUrl: `${getAppBaseUrl()}/onboarding`,
     });
-    void sendEmail({ to: emailLower, ...welcome }).catch(() => {});
+    void sendEmail({
+      to: emailLower,
+      ...welcome,
+      tenantId: result.tenant.id,
+      storeId: result.store.id,
+      template: "auth.welcome",
+    }).catch(() => {});
+
+    const rawVerifyToken = randomBytes(32).toString("base64url");
+    await db.insert(schema.emailVerificationTokens).values({
+      userId: result.user.id,
+      tokenHash: hashResetToken(rawVerifyToken),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+    const verifyMail = buildVerifyEmail({
+      userName: result.user.name,
+      verifyUrl: `${getAppBaseUrl()}/verify-email/${encodeURIComponent(rawVerifyToken)}`,
+      expiresHours: 24,
+    });
+    void sendEmail({
+      to: emailLower,
+      ...verifyMail,
+      tenantId: result.tenant.id,
+      storeId: result.store.id,
+      template: "auth.verify_email",
+    }).catch(() => {});
   } catch (err) {
     console.error("[registerAction] Registration failed:", err);
     return { error: "Unable to create account right now. Please try again." };
@@ -287,6 +339,57 @@ export async function resetPasswordAction(
   }
 
   return { success: true };
+}
+
+export async function resendVerificationEmailAction(): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { session, user } = await requireAuth();
+    if (user.emailVerifiedAt) {
+      return { success: true };
+    }
+    const rawToken = randomBytes(32).toString("base64url");
+    const tokenHash = hashResetToken(rawToken);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(schema.emailVerificationTokens)
+        .set({ usedAt: new Date() })
+        .where(
+          and(
+            eq(schema.emailVerificationTokens.userId, user.id),
+            isNull(schema.emailVerificationTokens.usedAt),
+          ),
+        );
+      await tx.insert(schema.emailVerificationTokens).values({
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+      });
+    });
+
+    const rendered = buildVerifyEmail({
+      userName: user.name || "User",
+      verifyUrl: `${getAppBaseUrl()}/verify-email/${encodeURIComponent(rawToken)}`,
+      expiresHours: 24,
+    });
+    const res = await sendEmail({
+      to: user.email,
+      ...rendered,
+      tenantId: session.tenantId,
+      storeId: session.storeId,
+      template: "auth.verify_email",
+    });
+    if (res.mode === "smtp" && !res.sent) {
+      return { success: false, error: res.error || "Failed to send verification email" };
+    }
+    return { success: true };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to resend verification email",
+    };
+  }
 }
 
 export async function logoutAction() {
