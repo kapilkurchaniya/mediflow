@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/server/auth";
 import { getAuthCtx, type AuthCtx } from "@/server/rbac";
@@ -5,6 +6,13 @@ import { ForbiddenError } from "@/server/errors";
 import { type AllowedStoreItem } from "@/server/domain/stores";
 import { getCachedTenantStores } from "@/server/domain/stores/cached";
 import { DashboardShell } from "./DashboardShell";
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 /**
  * What the user may do, so the menu can hide the rest. This is for display only: every page and action
