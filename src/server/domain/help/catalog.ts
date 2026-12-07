@@ -1004,6 +1004,64 @@ export const HELP_ARTICLES: HelpArticle[] = [
     relatedSlugs: ["first-bill", "purchases-grn-and-central-po"],
     keywords: ["male", "female", "kids", "molecule", "rack", "shelf", "udhaar", "due", "credit", "mark paid", "supplier compare", "scheme", "min alert", "reorder", "notifications"],
   },
+  {
+    slug: "email-smtp-and-automated-alerts",
+    title: "Email, Custom SMTP, PDF Invoices & Automated Digests",
+    summary:
+      "Configure store-level SMTP, send PDF Tax Invoices, Purchase Orders and Customer Statements, enable Daily Owner Digests, and verify staff accounts.",
+    category: "ai-tools",
+    targetRole: "Owner, Store Manager, Cashier",
+    readMinutes: 4,
+    badge: "New",
+    actionRoute: "/dashboard/settings/email",
+    actionLabel: "Open Email & SMTP Settings",
+    steps: [
+      {
+        title: "1. Choose Platform Default or Store Custom SMTP",
+        content:
+          "Open Settings > Email & SMTP Settings. Out of the box, MediFlow sends transactional emails via the platform SMTP relay. To send from your own pharmacy domain (e.g. billing@yourpharmacy.in), toggle Custom SMTP, enter your SMTP host, port (465/587), username, App Password, and Sender Email, then click 'Send Test Email'.",
+        tip: "Using your own domain with SPF, DKIM, and DMARC records prevents customer invoices from landing in Spam.",
+      },
+      {
+        title: "2. Email PDF Tax Invoices, Purchase Orders & Udhaar Statements",
+        content:
+          "On any Sales Invoice detail page, Purchase Order, or Customer Udhaar & Dues screen, click the Email button to dispatch a branded email with a PDF attachment (GST Tax Invoice PDF, PO PDF, or Monthly Statement PDF). Delivery status is logged in Settings > Email & SMTP Settings > Recent Delivery Logs.",
+      },
+      {
+        title: "3. Enable Daily Owner Digest & Automated Alerts",
+        content:
+          "In Settings > Email & SMTP Settings, toggle automated triggers: Daily Owner Digest (morning summary of revenue, gross margin, cash/UPI split, and low-stock/near-expiry count), Low-Stock & Expiry Alerts, and Auto-Email Customer Receipts.",
+      },
+      {
+        title: "4. Account Verification, Staff Invites & Password Reset",
+        content:
+          "New pharmacy owners receive a verification link on signup (or can click 'Resend verification email' in Settings > My Profile). Staff invited via Settings > Staff & Access receive a one-click join email, and anyone locked out can use 'Forgot password?' on /login for a single-use reset link.",
+      },
+    ],
+    faqs: [
+      {
+        q: "What happens if an email fails due to a temporary network or SMTP hiccup?",
+        a: "Failed transactional emails are queued in the outbox and retried automatically, while every attempt (sent or failed with error reason) is visible in Email Delivery Logs.",
+      },
+      {
+        q: "Can I use Gmail App Passwords for Custom SMTP?",
+        a: "Yes. Enable 2-Step Verification on your Google account, generate a 16-character App Password, and use smtp.gmail.com (port 465 SSL or 587 STARTTLS).",
+      },
+    ],
+    relatedSlugs: ["control-room-and-roles", "promise-orders-and-whatsapp"],
+    keywords: [
+      "email",
+      "smtp",
+      "pdf",
+      "invoice email",
+      "purchase order email",
+      "owner digest",
+      "verification",
+      "password reset",
+      "spam",
+      "delivery logs",
+    ],
+  },
 ];
 
 export function getAllHelpArticles(): HelpArticle[] {
