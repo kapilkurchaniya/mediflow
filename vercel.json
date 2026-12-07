@@ -16,7 +16,7 @@
     },
     {
       "path": "/api/cron/outbox",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 10 * * *"
     },
     {
       "path": "/api/cron/owner-digest",
