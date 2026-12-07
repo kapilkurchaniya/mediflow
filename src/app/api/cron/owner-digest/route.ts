@@ -4,7 +4,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { env } from "@/env";
 import { db, schema } from "@/server/db";
 import { getStoreNotifications } from "@/server/domain/notifications/alerts";
-import { sendEmail } from "@/server/email/mailer";
+import { isAutoEmailEnabled, sendEmail } from "@/server/email/mailer";
 import { buildOwnerDailyDigestEmail } from "@/server/email/templates";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +44,7 @@ export async function GET(req: Request) {
     for (const tenant of tenants) {
       const toEmail = tenant.email?.trim();
       if (!toEmail) continue;
+      if (!(await isAutoEmailEnabled(tenant.id, "autoOwnerDigest"))) continue;
 
       const stores = await db
         .select({ id: schema.stores.id, name: schema.stores.name })
@@ -65,7 +66,13 @@ export async function GET(req: Request) {
             severity: a.type === "danger" ? "critical" : a.type,
           })),
         });
-        const res = await sendEmail({ to: toEmail, ...rendered });
+        const res = await sendEmail({
+          to: toEmail,
+          ...rendered,
+          tenantId: tenant.id,
+          storeId: store.id,
+          template: "owner.digest",
+        });
         if (res.sent || res.mode === "preview") {
           digestsSent++;
         }
