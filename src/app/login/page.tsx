@@ -1,9 +1,19 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/server/auth";
 import { isGoogleOAuthConfigured } from "@/server/oauth/google";
 import { LoginForm } from "./LoginForm";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Sign In",
+  description:
+    "Sign in to your MediFlow pharmacy workspace for POS billing, batch inventory, GST filings, and accounting.",
+  alternates: {
+    canonical: "/login",
+  },
+};
 
 export default async function LoginPage({
   searchParams,
