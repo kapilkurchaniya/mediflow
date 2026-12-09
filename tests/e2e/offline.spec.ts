@@ -159,12 +159,12 @@ test.describe("Offline POS Counter E2E Smoke & Integration Suite (Task A4.8)", (
 
     // Reconnect & return to POS
     await page.context().setOffline(false);
-    try {
-      await page.waitForURL("**/dashboard/sales/pos**", { timeout: 10000 });
-    } catch {
-      await page.goto("/dashboard/sales/pos");
-    }
-    await expect(page.getByPlaceholder(/search medicine/i)).toBeVisible({ timeout: 20000 });
+    await expect(async () => {
+      if (!(await page.getByPlaceholder(/search medicine/i).isVisible())) {
+        await page.goto("/dashboard/sales/pos");
+      }
+      await expect(page.getByPlaceholder(/search medicine/i)).toBeVisible({ timeout: 5000 });
+    }).toPass({ timeout: 30000 });
     await triggerDexieSync(page);
 
     // Await automatic sync completion

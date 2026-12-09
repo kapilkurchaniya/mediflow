@@ -137,9 +137,67 @@
     </div>
   </div>
   <script>
-    window.addEventListener("online", function() {
-      window.location.href = "/dashboard/sales/pos";
-    });
+    (function () {
+      var TARGET_URL = "/dashboard/sales/pos";
+      var PROBE_URL = "/api/health";
+      var DELAYS_MS = [1000, 2000, 4000, 4000, 4000];
+      var inFlight = false;
+      var attempt = 0;
+      var timerId = null;
+
+      function clearTimer() {
+        if (timerId !== null) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+      }
+
+      function scheduleNext() {
+        if (attempt >= DELAYS_MS.length || !navigator.onLine) {
+          inFlight = false;
+          return;
+        }
+        var delay = DELAYS_MS[attempt++];
+        clearTimer();
+        timerId = setTimeout(tryReconnect, delay);
+      }
+
+      function tryReconnect() {
+        clearTimer();
+        if (!navigator.onLine) {
+          inFlight = false;
+          return;
+        }
+        inFlight = true;
+        fetch(PROBE_URL, { method: "GET", cache: "no-store" })
+          .then(function (res) {
+            if (res.ok || (res.status >= 300 && res.status < 400) || res.type === "opaqueredirect") {
+              window.location.href = TARGET_URL;
+              return;
+            }
+            scheduleNext();
+          })
+          .catch(function () {
+            scheduleNext();
+          });
+      }
+
+      function startReconnectCycle() {
+        if (!navigator.onLine || inFlight) return;
+        attempt = 0;
+        tryReconnect();
+      }
+
+      window.addEventListener("online", startReconnectCycle);
+      window.addEventListener("offline", function () {
+        clearTimer();
+        inFlight = false;
+      });
+
+      if (navigator.onLine) {
+        startReconnectCycle();
+      }
+    })();
   </script>
 </body>
 </html>
