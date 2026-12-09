@@ -207,6 +207,15 @@ export default async function InventoryPage({
                       <td className="max-w-[320px]">
                         <div className="flex items-center gap-1.5">
                           <span className="cell-primary truncate">{medicine.name}</span>
+                          {medicine.needsCompletion && (
+                            <Link
+                              href="/dashboard/inventory/pending-details"
+                              className="badge !h-[18px] !px-1.5 !text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300"
+                              title="Added during POS billing — click to complete details"
+                            >
+                              Incomplete
+                            </Link>
+                          )}
                           {medicine.schedule && medicine.schedule !== "none" && (
                             <span className="badge badge-warning !h-[18px] !px-1.5 !text-[10px] font-mono">
                               Sch {medicine.schedule === "narcotic" ? "NDPS" : medicine.schedule}

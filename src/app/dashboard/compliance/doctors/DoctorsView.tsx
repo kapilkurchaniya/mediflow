@@ -34,6 +34,7 @@ interface DoctorRecord {
   email: string | null;
   address: string | null;
   isActive: boolean;
+  needsCompletion?: boolean;
   createdAt: Date;
 }
 
@@ -330,9 +331,14 @@ export function DoctorsView({
             >
               <div className="flex items-start justify-between">
                 <div>
-                  <div className="flex items-center gap-1.5 font-semibold text-sm text-ink-950">
+                  <div className="flex items-center gap-1.5 font-semibold text-sm text-ink-950 flex-wrap">
                     <Stethoscope className="h-4 w-4 text-brand-600" />
                     Dr. {doc.name}
+                    {doc.needsCompletion && (
+                      <span className="badge !text-[10px] bg-amber-100 text-amber-800 border border-amber-300">
+                        Incomplete
+                      </span>
+                    )}
                   </div>
                   {doc.qualification && (
                     <div className="text-xs text-ink-500 font-medium mt-0.5 flex items-center gap-1">
