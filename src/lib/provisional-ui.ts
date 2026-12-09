@@ -315,9 +315,21 @@ export function formatPendingSummaryText(medicineCount: number, doctorCount: num
   return "All provisional entries are complete.";
 }
 
+export const PROVISIONAL_REMINDER_DISABLED_KEY = "mediflow:provisional-reminder:disabled";
+
 export function buildProvisionalReminderSessionKey(
   tenantId?: string | null,
   userId?: string | null,
 ): string {
   return `mediflow:provisional-reminder-shown:${tenantId || "default"}:${userId || "anon"}`;
+}
+
+export function shouldSkipProvisionalReminder(
+  storage: Pick<Storage, "getItem"> | null | undefined,
+  tenantId?: string | null,
+  userId?: string | null,
+): boolean {
+  if (!storage) return false;
+  if (storage.getItem(PROVISIONAL_REMINDER_DISABLED_KEY) === "1") return true;
+  return Boolean(storage.getItem(buildProvisionalReminderSessionKey(tenantId, userId)));
 }

@@ -535,12 +535,13 @@ Role: cashier.
 4. Toggle browser offline (`DevTools → Offline`), search `"UnknownOfflineMed"`.
 Expect: (1) Zero-stock provisional item appears in POS search marked `NEW` / `0 (NEW)` and bills again cleanly; (2) duplicate-name submission reuses the existing `needs_completion` medicine; (3) resuming the held bill succeeds with no stock-shortage alert; (4) offline POS disables `"Add \"UnknownOfflineMed\" as new item"` with the hint `"Connect to the internet to add a new item"`.
 
-### POS-20 · Post-bill completion popup & Print Receipt link (permission-aware) ✅
+### POS-20 · Post-bill completion popup & Print receipt navigation (permission-aware) ✅
 1. **Manager / Owner / Pharmacist** (`medicine.manage` + `prescription.approve`): complete a POS sale containing a provisional item and/or a `needs_completion` doctor.
-2. Confirm POS does **not** navigate away and opens **"Complete details for new entries"** with **"Complete now"** per entry, **"Print Receipt"** link (opens `/dashboard/sales/<id>/print` in a new tab), and **"Not now"** / `Esc` (closes modal and refocuses search for the next bill).
-3. Click **"Complete now"** → complete inline without leaving POS; verify the entry clears and **Done** closes.
-4. **Cashier** (lacks `medicine.manage` and `prescription.approve`): complete a POS sale containing a provisional item.
-Expect: cashier sees the entries read-only with `"Ask a manager to complete these details."` and only the **Close** button; `Esc` dismisses cleanly.
+2. Confirm POS stays on the screen and opens **"Complete details for new entries"** with **"Complete now"** per entry, a **"Print receipt"** button, and **"Not now"** / `Esc`.
+3. Click **"Print receipt"** (or **"Not now"** / `Esc` / close) → confirm it navigates in the same window to `/dashboard/sales/<id>/print` (no new tab, Tauri/WebView2 safe).
+4. On another provisional bill, click **"Complete now"** → complete all remaining entries inline without leaving POS; verify finishing the last completion automatically navigates to `/dashboard/sales/<id>/print`.
+5. **Cashier** (lacks `medicine.manage` and `prescription.approve`): complete a POS sale containing a provisional item.
+Expect: cashier sees the entries read-only with `"Ask a manager to complete these details."` and only the **Close** button; clicking **Close** or pressing `Esc` navigates to `/dashboard/sales/<id>/print`.
 
 ## 8. Suppliers and purchases
 

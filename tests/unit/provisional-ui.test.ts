@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  PROVISIONAL_REMINDER_DISABLED_KEY,
   buildProvisionalReminderSessionKey,
   defaultLooseUnitForPack,
   formatPendingSummaryText,
   isValidExpiryIsoDate,
   parseRupeesInputToPaise,
+  shouldSkipProvisionalReminder,
   validateDoctorCompletionFields,
   validateMedicineCompletionFields,
   validateNewPosItemFields,
@@ -155,7 +157,7 @@ describe("Provisional UI pure client helpers", () => {
     ).toEqual({ ok: false, error: "At least one of hospital or address is required." });
   });
 
-  it("formats pending summary text and sessionStorage key", () => {
+  it("formats pending summary text, sessionStorage key, and reminder skip logic", () => {
     expect(formatPendingSummaryText(2, 1)).toBe(
       "2 items and 1 doctor were added during billing and still need details",
     );
@@ -168,5 +170,17 @@ describe("Provisional UI pure client helpers", () => {
     expect(buildProvisionalReminderSessionKey("t1", "u1")).toBe(
       "mediflow:provisional-reminder-shown:t1:u1",
     );
+
+    const store = new Map<string, string>();
+    const fakeStorage = { getItem: (k: string) => store.get(k) ?? null };
+    expect(shouldSkipProvisionalReminder(fakeStorage, "t1", "u1")).toBe(false);
+
+    store.set(buildProvisionalReminderSessionKey("t1", "u1"), "1");
+    expect(shouldSkipProvisionalReminder(fakeStorage, "t1", "u1")).toBe(true);
+    expect(shouldSkipProvisionalReminder(fakeStorage, "t2", "u1")).toBe(false);
+
+    store.clear();
+    store.set(PROVISIONAL_REMINDER_DISABLED_KEY, "1");
+    expect(shouldSkipProvisionalReminder(fakeStorage, "t2", "u1")).toBe(true);
   });
 });

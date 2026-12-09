@@ -470,9 +470,9 @@ export function RetailPosTerminal() {
       el?.focus();
     },
     onEscape: () => {
+      if (newItemModalQuery !== null || postBillProvisional) return;
       setIsPaymentOpen(false); setIsParkOpen(false); setIsHeldListOpen(false);
       setSubstituteGeneric(null); setPromiseMedicine(null); setIsTaxBreakupOpen(false);
-      setNewItemModalQuery(null); setPostBillProvisional(null);
     },
     isPaymentOpen,
     isModalOpen: isParkOpen || isHeldListOpen || Boolean(substituteGeneric) || Boolean(promiseMedicine) || isTaxBreakupOpen || newItemModalQuery !== null || Boolean(postBillProvisional),
@@ -703,19 +703,43 @@ export function RetailPosTerminal() {
         canApprovePrescriptions={permissions.has("prescription.approve")}
         completeButtonLabel="Complete now"
         dismissLabel="Not now"
-        printReceiptHref={
-          postBillProvisional ? `/dashboard/sales/${postBillProvisional.saleId}/print` : undefined
+        onPrintReceipt={
+          postBillProvisional
+            ? () => {
+                const saleId = postBillProvisional.saleId;
+                setPostBillProvisional(null);
+                router.push(`/dashboard/sales/${saleId}/print`);
+              }
+            : undefined
         }
-        onCompletedMedicine={(id) =>
-          setPostBillProvisional((prev) =>
-            prev ? { ...prev, medicines: prev.medicines.filter((m) => m.id !== id) } : prev,
-          )
-        }
-        onCompletedDoctor={() =>
-          setPostBillProvisional((prev) => (prev ? { ...prev, doctor: null } : prev))
-        }
+        onCompletedMedicine={(id) => {
+          if (!postBillProvisional) return;
+          const remainingMeds = postBillProvisional.medicines.filter((m) => m.id !== id);
+          if (remainingMeds.length === 0 && !postBillProvisional.doctor) {
+            const saleId = postBillProvisional.saleId;
+            setPostBillProvisional(null);
+            router.push(`/dashboard/sales/${saleId}/print`);
+          } else {
+            setPostBillProvisional({ ...postBillProvisional, medicines: remainingMeds });
+          }
+        }}
+        onCompletedDoctor={() => {
+          if (!postBillProvisional) return;
+          if (postBillProvisional.medicines.length === 0) {
+            const saleId = postBillProvisional.saleId;
+            setPostBillProvisional(null);
+            router.push(`/dashboard/sales/${saleId}/print`);
+          } else {
+            setPostBillProvisional({ ...postBillProvisional, doctor: null });
+          }
+        }}
         onClose={() => {
-          setPostBillProvisional(null);
+          if (postBillProvisional) {
+            const saleId = postBillProvisional.saleId;
+            setPostBillProvisional(null);
+            router.push(`/dashboard/sales/${saleId}/print`);
+            return;
+          }
           searchInputRef.current?.focus();
         }}
       />

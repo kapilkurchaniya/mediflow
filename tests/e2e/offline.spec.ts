@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { loginAsSeededAdmin } from "./helpers/auth";
 import {
   setupTestDevice, setupConflictBatch, depleteBatchStock, closeDbPool,
   reserveFreshTestBlock, type TestDeviceSetup,
@@ -24,12 +25,8 @@ test.afterAll(async () => {
 
 test.describe("Offline POS Counter E2E Smoke & Integration Suite (Task A4.8)", () => {
   test.beforeEach(async ({ page }) => {
-    // 1. Authenticate as seeded admin user
-    await page.goto("/login");
-    await page.fill('input[name="email"]', "admin@apollo.com");
-    await page.fill('input[name="password"]', "admin123");
-    await page.getByRole("button", { name: /sign in/i }).click();
-    await page.waitForURL("**/dashboard**", { timeout: 15000 });
+    // 1. Authenticate as seeded admin user (with startup provisional reminder disabled)
+    await loginAsSeededAdmin(page);
 
     // 2. Navigate to POS Counter
     await page.goto("/dashboard/sales/pos");

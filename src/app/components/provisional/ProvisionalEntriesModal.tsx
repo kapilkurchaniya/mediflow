@@ -29,7 +29,7 @@ interface ProvisionalEntriesModalProps {
   completeButtonLabel?: string;
   dismissLabel?: string;
   viewAllHref?: string;
-  printReceiptHref?: string;
+  onPrintReceipt?: () => void;
   onCompletedMedicine?: (medicineId: string) => void;
   onCompletedDoctor?: (doctorId: string) => void;
   onClose: () => void;
@@ -46,7 +46,7 @@ export function ProvisionalEntriesModal({
   completeButtonLabel = "Complete now",
   dismissLabel = "Not now",
   viewAllHref,
-  printReceiptHref,
+  onPrintReceipt,
   onCompletedMedicine,
   onCompletedDoctor,
   onClose,
@@ -239,16 +239,15 @@ export function ProvisionalEntriesModal({
         {!editing && (
           <div className="px-4 py-3 border-t border-ink-150 bg-ink-50/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
-              {printReceiptHref && (
-                <a
-                  href={printReceiptHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              {onPrintReceipt && (
+                <button
+                  type="button"
+                  onClick={onPrintReceipt}
                   className="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  Print Receipt
-                </a>
+                  Print receipt
+                </button>
               )}
               {viewAllHref && (
                 <Link

@@ -6,6 +6,7 @@ import type { PendingCompletionsResult } from "@/server/domain/provisional";
 import {
   buildProvisionalReminderSessionKey,
   formatPendingSummaryText,
+  shouldSkipProvisionalReminder,
 } from "@/lib/provisional-ui";
 import { ProvisionalEntriesModal } from "./ProvisionalEntriesModal";
 
@@ -33,7 +34,7 @@ export function StartupCompletionReminder({
 
     const sessionKey = buildProvisionalReminderSessionKey(tenantId, userId);
     try {
-      if (window.sessionStorage.getItem(sessionKey)) {
+      if (shouldSkipProvisionalReminder(window.sessionStorage, tenantId, userId)) {
         return;
       }
     } catch {
