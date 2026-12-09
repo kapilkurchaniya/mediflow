@@ -41,6 +41,7 @@ import {
   writeOffProvisionalOwedStock,
 } from "@/app/actions/provisional-masters";
 import { upsertDoctor } from "@/app/actions/compliance";
+import { addOpeningStock } from "@/app/actions/stock";
 import { searchPosMedicines } from "@/server/domain/pos/search";
 import { createPurchase } from "@/server/domain/purchases";
 import { createSale } from "@/server/domain/sales/create-sale";
@@ -602,30 +603,44 @@ describe("Owed stock, returns, settlement & write-off (E1)", () => {
       ),
     );
 
-    const openingBatch = await makeBatch(t.db, {
-      tenantId: p.tenant.id,
-      storeId: p.store.id,
-      medicineId: med1.id,
-      batchNo: "OPEN-01",
-      qtyOnHand: 0,
-      isProvisional: false,
-    });
-    const balAfterOpening = await t.db.transaction((tx) =>
-      recordStockMovement({
-        tx,
-        tenantId: p.tenant.id,
-        storeId: p.store.id,
-        batchId: openingBatch.id,
-        medicineId: med1.id,
-        type: "opening",
-        qtyChange: 7,
-        note: "Opening stock entry",
-        userId: p.user.id,
-      }),
-    );
-    expect(balAfterOpening).toBe(5);
+    const fd = new FormData();
+    fd.set("medicineId", med1.id);
+    fd.set("batchNo", "OPEN-01");
+    fd.set("expiryDate", "2028-12-31");
+    fd.set("qty", "7");
+    fd.set("mrp", "60");
+    fd.set("saleRate", "60");
+    const openRes = await addOpeningStock(fd);
+    expect(openRes).toEqual({ success: true });
+
+    const [openingBatch] = await t.db
+      .select()
+      .from(schema.batches)
+      .where(
+        and(
+          eq(schema.batches.tenantId, p.tenant.id),
+          eq(schema.batches.storeId, p.store.id),
+          eq(schema.batches.medicineId, med1.id),
+          eq(schema.batches.batchNo, "OPEN-01"),
+        ),
+      );
+    expect(openingBatch.qtyOnHand).toBe(5);
     const [prov1After] = await t.db.select().from(schema.batches).where(eq(schema.batches.id, prov1));
     expect(prov1After.qtyOnHand).toBe(0);
+
+    const [openAudit] = await t.db
+      .select()
+      .from(schema.auditLogs)
+      .where(
+        and(
+          eq(schema.auditLogs.tenantId, p.tenant.id),
+          eq(schema.auditLogs.entityType, "batch"),
+          eq(schema.auditLogs.entityId, openingBatch.id),
+        ),
+      );
+    expect(openAudit).toBeDefined();
+    expect(openAudit.oldValue).toMatchObject({ qtyOnHand: 0 });
+    expect(openAudit.newValue).toMatchObject({ qtyOnHand: 5 });
 
     // 2. Write-off zeroes owed qty and prevents subsequent settlement
     const medRes2 = await createProvisionalPosItem({
