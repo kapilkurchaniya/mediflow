@@ -76,7 +76,15 @@ export async function createSale(
         );
       const r = prior?.response as Partial<Omit<CreateSaleResult, "duplicate">> | undefined;
       if (r?.saleId && r.invoiceNo && typeof r.total === "number") {
-        return { saleId: r.saleId, invoiceNo: r.invoiceNo, total: r.total, changeDue: r.changeDue ?? 0, duplicate: true };
+        return {
+          saleId: r.saleId,
+          invoiceNo: r.invoiceNo,
+          total: r.total,
+          changeDue: r.changeDue ?? 0,
+          duplicate: true,
+          ...(r.provisionalMedicines ? { provisionalMedicines: r.provisionalMedicines } : {}),
+          ...(r.provisionalDoctor ? { provisionalDoctor: r.provisionalDoctor } : {}),
+        };
       }
       throw new DomainError("SALE_IN_PROGRESS", "This bill is already being processed. Please check the sales list.");
     }
@@ -523,6 +531,41 @@ export async function createSale(
       allowNegativeStockEffective || p.batch.qtyOnHand >= p.baseQty + resolvedPricing.freeQty
         ? resolvedPricing.freeQty
         : 0;
+    const totalOutQty = p.baseQty + effectiveFreeQty;
+
+    // Provisional items (needs_completion=true) receive any stock shortfall in the same
+    // transaction so that after the sale qty_on_hand nets to 0 and the ledger balances.
+    if (p.medicine.needsCompletion) {
+      const [liveBatch] = await tx
+        .select({ qtyOnHand: schema.batches.qtyOnHand })
+        .from(schema.batches)
+        .where(
+          and(
+            eq(schema.batches.id, p.batch.id),
+            eq(schema.batches.tenantId, ctx.tenantId),
+            eq(schema.batches.storeId, ctx.storeId),
+          ),
+        )
+        .for("update");
+      const availableQty = liveBatch?.qtyOnHand ?? 0;
+      if (availableQty < totalOutQty) {
+        const shortfall = totalOutQty - availableQty;
+        await recordStockMovement({
+          tx,
+          tenantId: ctx.tenantId,
+          storeId: ctx.storeId,
+          batchId: p.batch.id,
+          medicineId: p.medicine.id,
+          type: "adjustment",
+          qtyChange: shortfall,
+          unitCost: p.batch.purchaseRate,
+          refType: "provisional_sale_receipt",
+          refId: sale.id,
+          note: "Billed before item was registered (POS)",
+          userId: ctx.userId,
+        });
+      }
+    }
 
     await recordStockMovement({
       tx,
@@ -531,7 +574,7 @@ export async function createSale(
       batchId: p.batch.id,
       medicineId: p.medicine.id,
       type: "sale",
-      qtyChange: -(p.baseQty + effectiveFreeQty),
+      qtyChange: -totalOutQty,
       unitCost: p.batch.purchaseRate,
       refType: "sale",
       refId: sale.id,
@@ -603,6 +646,8 @@ export async function createSale(
     });
   }
 
+  let provisionalDoctor: { id: string; name: string; regNo: string } | null = null;
+
   // ── 9. Dispensing against a prescription (🤝 B1.4): quantities, status, over-dispensing guard ────
   if (c?.prescriptionId) {
     try {
@@ -628,15 +673,30 @@ export async function createSale(
       let resolvedDoctorId: string | null = null;
       if (c?.doctorId) {
         const [docRow] = await tx
-          .select({ id: schema.doctors.id })
+          .select({
+            id: schema.doctors.id,
+            name: schema.doctors.name,
+            regNo: schema.doctors.regNo,
+            needsCompletion: schema.doctors.needsCompletion,
+          })
           .from(schema.doctors)
           .where(and(eq(schema.doctors.id, c.doctorId), eq(schema.doctors.tenantId, ctx.tenantId)))
           .limit(1);
-        if (docRow) resolvedDoctorId = docRow.id;
+        if (docRow) {
+          resolvedDoctorId = docRow.id;
+          if (docRow.needsCompletion) {
+            provisionalDoctor = { id: docRow.id, name: docRow.name, regNo: docRow.regNo };
+          }
+        }
       } else if (c?.doctorRegNo?.trim()) {
         const reg = c.doctorRegNo.trim();
         const [existingDoc] = await tx
-          .select({ id: schema.doctors.id })
+          .select({
+            id: schema.doctors.id,
+            name: schema.doctors.name,
+            regNo: schema.doctors.regNo,
+            needsCompletion: schema.doctors.needsCompletion,
+          })
           .from(schema.doctors)
           .where(
             and(
@@ -647,6 +707,9 @@ export async function createSale(
           .limit(1);
         if (existingDoc) {
           resolvedDoctorId = existingDoc.id;
+          if (existingDoc.needsCompletion) {
+            provisionalDoctor = { id: existingDoc.id, name: existingDoc.name, regNo: existingDoc.regNo };
+          }
         } else {
           const [createdDoc] = await tx
             .insert(schema.doctors)
@@ -655,10 +718,21 @@ export async function createSale(
               name: doctorName,
               regNo: reg,
               address: c.doctorAddress?.trim() || null,
+              needsCompletion: true,
             })
             .onConflictDoNothing()
-            .returning({ id: schema.doctors.id });
-          if (createdDoc) resolvedDoctorId = createdDoc.id;
+            .returning({
+              id: schema.doctors.id,
+              name: schema.doctors.name,
+              regNo: schema.doctors.regNo,
+              needsCompletion: schema.doctors.needsCompletion,
+            });
+          if (createdDoc) {
+            resolvedDoctorId = createdDoc.id;
+            if (createdDoc.needsCompletion) {
+              provisionalDoctor = { id: createdDoc.id, name: createdDoc.name, regNo: createdDoc.regNo };
+            }
+          }
         }
       }
 
@@ -808,7 +882,38 @@ export async function createSale(
     }
   }
 
-  const result = { saleId: sale.id, invoiceNo, total: totals.total, changeDue };
+  if (!provisionalDoctor && c?.doctorId) {
+    const [docRow] = await tx
+      .select({
+        id: schema.doctors.id,
+        name: schema.doctors.name,
+        regNo: schema.doctors.regNo,
+        needsCompletion: schema.doctors.needsCompletion,
+      })
+      .from(schema.doctors)
+      .where(and(eq(schema.doctors.id, c.doctorId), eq(schema.doctors.tenantId, ctx.tenantId)))
+      .limit(1);
+    if (docRow?.needsCompletion) {
+      provisionalDoctor = { id: docRow.id, name: docRow.name, regNo: docRow.regNo };
+    }
+  }
+
+  const provisionalMedMap = new Map<string, { id: string; name: string }>();
+  for (const p of allocatedLines) {
+    if (p.medicine.needsCompletion && !provisionalMedMap.has(p.medicine.id)) {
+      provisionalMedMap.set(p.medicine.id, { id: p.medicine.id, name: p.medicine.name });
+    }
+  }
+  const provisionalMedicines = Array.from(provisionalMedMap.values());
+
+  const result: Omit<CreateSaleResult, "duplicate"> = {
+    saleId: sale.id,
+    invoiceNo,
+    total: totals.total,
+    changeDue,
+    ...(provisionalMedicines.length > 0 ? { provisionalMedicines } : {}),
+    ...(provisionalDoctor ? { provisionalDoctor } : {}),
+  };
   if (input.clientSaleId) {
     await tx
       .update(schema.idempotencyKeys)

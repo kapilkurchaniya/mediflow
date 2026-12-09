@@ -68,6 +68,7 @@ interface RawSearchRow {
   manufacturer_id: string | null;
   category_id: string | null;
   target_segment: string | null;
+  needs_completion: boolean;
   barcode: string | null;
   hsn: string | null;
   gst_rate_bp: number;
@@ -121,6 +122,8 @@ export async function searchPosMedicines(
         m.loose_unit,
         m.manufacturer_id,
         m.category_id,
+        m.target_segment,
+        m.needs_completion,
         m.barcode,
         m.hsn,
         m.gst_rate_bp,
@@ -187,13 +190,14 @@ export async function searchPosMedicines(
           'createdAt', b.created_at,
           'updatedAt', b.updated_at
         )
-        ORDER BY b.expiry_date ASC, b.id ASC
+        ORDER BY (b.qty_on_hand > 0) DESC, b.expiry_date ASC, b.id ASC
       ) AS batches
       FROM batches b
-      WHERE b.store_id = ${ctx.storeId}
+      WHERE b.tenant_id = ${ctx.tenantId}
+        AND b.store_id = ${ctx.storeId}
         AND b.medicine_id = matched.id
         AND b.status = 'active'
-        AND b.qty_on_hand > 0
+        AND (b.qty_on_hand > 0 OR matched.needs_completion = true)
         AND b.expiry_date > ${todayStr}
     ) b_agg ON true
     ORDER BY (b_agg.batches IS NOT NULL) DESC, matched.rank ASC, matched.name ASC
@@ -254,6 +258,7 @@ export async function searchPosMedicines(
         reorderLevel: Number(row.reorder_level),
         maxStock: Number(row.max_stock),
         isActive: Boolean(row.is_active),
+        needsCompletion: Boolean(row.needs_completion),
         createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
         updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
         rackCode: row.rack_code ?? null,

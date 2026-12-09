@@ -11,6 +11,7 @@ import {
   type StatutoryRegisterType,
   getScheduleRule,
 } from "@/server/domain/compliance";
+import { isDoctorDetailsComplete } from "@/server/domain/provisional/validation";
 
 export async function getComplianceOverview() {
   const ctx = await requirePermission("report.view");
@@ -92,17 +93,32 @@ export async function upsertDoctor(data: {
 
   try {
     if (data.id) {
+      const cleanName = data.name.trim();
+      const cleanRegNo = data.regNo.trim();
+      const cleanQualification = data.qualification?.trim() || null;
+      const cleanHospital = data.hospital?.trim() || null;
+      const cleanAddress = data.address?.trim() || null;
+      const complete = isDoctorDetailsComplete({
+        name: cleanName,
+        regNo: cleanRegNo,
+        qualification: cleanQualification,
+        hospital: cleanHospital,
+        address: cleanAddress,
+      });
+
       await db
         .update(schema.doctors)
         .set({
-          name: data.name.trim(),
-          regNo: data.regNo.trim(),
-          qualification: data.qualification?.trim() || null,
+          name: cleanName,
+          regNo: cleanRegNo,
+          qualification: cleanQualification,
           specialization: data.specialization?.trim() || null,
-          hospital: data.hospital?.trim() || null,
+          hospital: cleanHospital,
           phone: data.phone?.trim() || null,
           email: data.email?.trim() || null,
-          address: data.address?.trim() || null,
+          address: cleanAddress,
+          ...(complete ? { needsCompletion: false } : {}),
+          updatedAt: new Date(),
         })
         .where(
           and(
@@ -112,6 +128,7 @@ export async function upsertDoctor(data: {
         );
       revalidatePath("/dashboard/compliance");
       revalidatePath("/dashboard/compliance/doctors");
+      revalidatePath("/dashboard/inventory/pending-details");
       return { success: true, doctorId: data.id };
     }
 
