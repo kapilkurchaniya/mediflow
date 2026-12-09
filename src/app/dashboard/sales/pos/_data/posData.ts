@@ -41,6 +41,7 @@ export interface SearchResultMedicine {
   unitsPerPack?: number;
   packUnit?: string;
   looseUnit?: string;
+  needsCompletion?: boolean;
 }
 
 export interface SearchResult {
@@ -132,7 +133,14 @@ export interface PosDataSource {
     paymentsInput?: SalePayment[];
     heldSaleId?: string;
     redeemPoints?: number;
-  }): Promise<{ saleId?: string; invoiceNo?: string; changeDue?: number; error?: string }>;
+  }): Promise<{
+    saleId?: string;
+    invoiceNo?: string;
+    changeDue?: number;
+    provisionalMedicines?: Array<{ id: string; name: string }>;
+    provisionalDoctor?: { id: string; name: string; regNo: string } | null;
+    error?: string;
+  }>;
 }
 
 const POS_SEARCH_LIMIT = 25;
@@ -347,7 +355,8 @@ export function mapHeldItemsToCartLines(items: ResumeHeldSaleResult["revalidatio
       gstRateBp: it.gstRateBp,
       rxRequired: it.rxRequired ?? null,
       schedule: it.schedule ?? null,
-      autoFefo: Boolean(it.isAutoFefo),
+      needsCompletion: Boolean(it.needsCompletion),
+      autoFefo: it.needsCompletion ? false : Boolean(it.isAutoFefo),
     };
   });
 }

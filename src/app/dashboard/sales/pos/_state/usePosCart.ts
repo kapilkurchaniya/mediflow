@@ -77,7 +77,8 @@ export function posCartReducer(state: PosState, action: PosAction): PosState {
         looseUnit: medicine.looseUnit ?? "tablet", qtyOnHand: batch.qtyOnHand,
         totalAvailableStock: totalAvailable,
         discountBp: defaultDisc, gstRateBp: medicine.gstRateBp, rxRequired: medicine.rxRequired,
-        schedule: medicine.schedule, schemeText, autoFefo: true, availableBatches: allBatches,
+        schedule: medicine.schedule, needsCompletion: Boolean(medicine.needsCompletion),
+        schemeText, autoFefo: medicine.needsCompletion ? false : true, availableBatches: allBatches,
       };
       return { ...state, cart: [newLine, ...state.cart] };
     }

@@ -181,8 +181,8 @@ export function CartTable({
                   const availableStock = line.autoFefo
                     ? (fefoPreview?.totalAvailable ?? line.totalAvailableStock ?? line.qtyOnHand)
                     : line.qtyOnHand;
-                  const isStockShortage = availableStock < lineCalc.baseQty;
-                  const isAtStockLimit = availableStock > 0 && availableStock === lineCalc.baseQty;
+                  const isStockShortage = !line.needsCompletion && availableStock < lineCalc.baseQty;
+                  const isAtStockLimit = !line.needsCompletion && availableStock > 0 && availableStock === lineCalc.baseQty;
 
                   return (
                     <tr
@@ -206,7 +206,15 @@ export function CartTable({
                       <td>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-semibold text-ink-900 text-[13px] leading-snug">{line.medicineName}</span>
-                          {line.schedule && <ScheduleBadge schedule={line.schedule} />}
+                          {line.needsCompletion && (
+                            <span
+                              className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-sky-100 text-sky-800 border border-sky-300 whitespace-nowrap shrink-0"
+                              title="Provisional item added on the fly — complete details later"
+                            >
+                              NEW
+                            </span>
+                          )}
+                          {line.schedule && line.schedule !== "none" && <ScheduleBadge schedule={line.schedule} />}
                           {line.schemeText && <span className="badge badge-brand !text-[10px] flex items-center gap-0.5 font-mono whitespace-nowrap shrink-0"><Tag className="w-2.5 h-2.5 inline shrink-0" /> {line.schemeText}</span>}
                         </div>
                         {line.genericName && (

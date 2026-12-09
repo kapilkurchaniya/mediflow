@@ -4,13 +4,15 @@ import { useState, useEffect } from "react";
 import { Stethoscope, ChevronDown, ChevronUp, Plus, Loader2, AlertTriangle } from "lucide-react";
 import type { PosDataSource, DoctorRow, MedicalRepRow } from "../_data/posData";
 import type { ComplianceState } from "../_state/types";
-import { upsertDoctor } from "@/app/actions/compliance";
+import { quickAddDoctorFromPos } from "@/app/actions/provisional-masters";
+import { actionError } from "@/lib/action-result";
 
 interface CompliancePanelProps {
   compliance: ComplianceState;
   hasControlledItems: boolean;
   requiresStrictRegAndAddress?: boolean;
   forceOpen?: boolean;
+  isOffline?: boolean;
   dataSource: PosDataSource;
   onChange: (patch: Partial<ComplianceState>) => void;
 }
@@ -20,6 +22,7 @@ export function CompliancePanel({
   hasControlledItems,
   requiresStrictRegAndAddress = false,
   forceOpen = false,
+  isOffline = false,
   dataSource,
   onChange,
 }: CompliancePanelProps) {
@@ -73,6 +76,10 @@ export function CompliancePanel({
   };
 
   const handleQuickAddDoctor = async () => {
+    if (isOffline) {
+      setDocErr("Connect to the internet to add a new doctor.");
+      return;
+    }
     if (!newDocName.trim() || !newDocReg.trim()) {
       setDocErr("Doctor name and Registration No are required.");
       return;
@@ -80,22 +87,24 @@ export function CompliancePanel({
     setSavingDoc(true);
     setDocErr(null);
     try {
-      const res = await upsertDoctor({
+      const res = await quickAddDoctorFromPos({
         name: newDocName.trim(),
         regNo: newDocReg.trim(),
         hospital: newDocHospital.trim() || null,
       });
-      if (res.error || !res.doctorId) {
-        setDocErr(res.error || "Failed to add doctor.");
+      const err = actionError(res);
+      if (err || !res?.data?.doctor) {
+        setDocErr(err || "Failed to add doctor.");
         return;
       }
+      const doc = res.data.doctor;
       const added: DoctorRow = {
-        id: res.doctorId,
-        name: newDocName.trim(),
-        regNo: newDocReg.trim(),
-        hospital: newDocHospital.trim() || null,
+        id: doc.id,
+        name: doc.name,
+        regNo: doc.regNo,
+        hospital: doc.hospital ?? null,
       };
-      setDoctors((prev) => [added, ...prev]);
+      setDoctors((prev) => (prev.some((d) => d.id === added.id) ? prev : [added, ...prev]));
       onChange({
         doctorId: added.id,
         doctorName: added.name,

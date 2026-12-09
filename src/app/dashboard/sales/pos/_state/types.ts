@@ -21,6 +21,7 @@ export interface PosCartLine {
   gstRateBp: number;
   rxRequired?: boolean | null;
   schedule?: string | null;
+  needsCompletion?: boolean;
   schemeText?: string;
   autoFefo?: boolean;
   overrideBatch?: boolean;
