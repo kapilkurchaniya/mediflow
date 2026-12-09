@@ -47,6 +47,7 @@ interface RawBatchJson {
   saleRate: number;
   supplierId: string | null;
   qtyOnHand: number;
+  isProvisional: boolean;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -186,6 +187,7 @@ export async function searchPosMedicines(
           'saleRate', b.sale_rate,
           'supplierId', b.supplier_id,
           'qtyOnHand', b.qty_on_hand,
+          'isProvisional', b.is_provisional,
           'status', b.status,
           'createdAt', b.created_at,
           'updatedAt', b.updated_at
@@ -197,8 +199,23 @@ export async function searchPosMedicines(
         AND b.store_id = ${ctx.storeId}
         AND b.medicine_id = matched.id
         AND b.status = 'active'
-        AND (b.qty_on_hand > 0 OR matched.needs_completion = true)
         AND b.expiry_date > ${todayStr}
+        AND (
+          (b.is_provisional = false AND b.qty_on_hand > 0)
+          OR (
+            b.is_provisional = true
+            AND NOT EXISTS (
+              SELECT 1 FROM batches nb
+              WHERE nb.tenant_id = ${ctx.tenantId}
+                AND nb.store_id = ${ctx.storeId}
+                AND nb.medicine_id = matched.id
+                AND nb.is_provisional = false
+                AND nb.status = 'active'
+                AND nb.expiry_date > ${todayStr}
+                AND nb.qty_on_hand > 0
+            )
+          )
+        )
     ) b_agg ON true
     ORDER BY (b_agg.batches IS NOT NULL) DESC, matched.rank ASC, matched.name ASC
   `);
@@ -225,6 +242,7 @@ export async function searchPosMedicines(
       saleRate: Number(b.saleRate ?? 0),
       supplierId: b.supplierId ?? null,
       qtyOnHand: Number(b.qtyOnHand),
+      isProvisional: Boolean(b.isProvisional),
       status: b.status,
       createdAt: new Date(b.createdAt),
       updatedAt: new Date(b.updatedAt),

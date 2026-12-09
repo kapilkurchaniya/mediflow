@@ -1,5 +1,6 @@
 import { addYears, format } from "date-fns";
 import { z } from "zod";
+import { DOSAGE_FORMS, defaultsForDosageForm } from "@/lib/packaging";
 import { DEFAULT_GST_RATE_BP, isValidGstRateBp } from "@/lib/regulatory";
 
 export const PROVISIONAL_SCHEDULES = ["none", "G", "H", "H1", "X", "narcotic"] as const;
@@ -50,14 +51,16 @@ export function isDoctorDetailsComplete(doc: {
 export const CreateProvisionalPosItemInputSchema = z
   .object({
     name: z.string().trim().min(1, "Medicine name is required").max(200, "Medicine name is too long"),
-    packUnit: z.string().trim().min(1, "Pack unit is required").max(30).default("strip"),
+    dosageForm: z.enum(DOSAGE_FORMS, { message: "Select a valid dosage form." }),
+    packSize: z.string().trim().max(100, "Pack size is too long").optional().nullable(),
+    packUnit: z.string().trim().min(1, "Pack unit is required").max(30).optional(),
     looseUnit: z.string().trim().min(1).max(30).optional(),
     unitsPerPack: z
       .number()
       .int("Units per pack must be a whole number")
       .min(1, "Units per pack must be at least 1")
       .max(10_000, "Units per pack is out of range")
-      .default(1),
+      .optional(),
     salePricePaise: z
       .number()
       .int("Selling price must be a whole number of paise")
@@ -85,6 +88,14 @@ export const CreateProvisionalPosItemInputSchema = z
     schedule: z.enum(PROVISIONAL_SCHEDULES).default("none"),
   })
   .superRefine((val, ctx) => {
+    const formDefaults = defaultsForDosageForm(val.dosageForm);
+    if (!formDefaults.editableUnitsPerPack && val.unitsPerPack !== undefined && val.unitsPerPack !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["unitsPerPack"],
+        message: `${formDefaults.label} must use 1 unit per ${formDefaults.packUnit}.`,
+      });
+    }
     const effectiveMrp = val.mrpPaise ?? val.salePricePaise;
     if (val.salePricePaise > effectiveMrp) {
       ctx.addIssue({
@@ -106,10 +117,15 @@ export const QuickAddDoctorInputSchema = z.object({
 
 export type QuickAddDoctorInput = z.input<typeof QuickAddDoctorInputSchema>;
 
+export const PROVISIONAL_SETTLEMENT_CHOICES = ["deduct_later", "write_off"] as const;
+export type ProvisionalSettlementChoice = (typeof PROVISIONAL_SETTLEMENT_CHOICES)[number];
+
 export const CompleteProvisionalMedicineInputSchema = z
   .object({
     medicineId: z.string().uuid("Invalid medicine ID"),
     name: z.string().trim().min(1, "Medicine name is required").max(200),
+    dosageForm: z.enum(DOSAGE_FORMS, { message: "Select a valid dosage form." }),
+    packSize: z.string().trim().max(100, "Pack size is too long").optional().nullable(),
     genericName: z.string().trim().max(200).optional().nullable(),
     composition: z.string().trim().max(500).optional().nullable(),
     strength: z.string().trim().max(100).optional().nullable(),
@@ -153,14 +169,17 @@ export const CompleteProvisionalMedicineInputSchema = z
       .max(100_000)
       .optional()
       .default(10),
-    batchId: z.string().uuid("Invalid batch ID").optional().nullable(),
-    batchNo: z.string().trim().min(1, "Batch number is required").max(80),
-    expiryDate: z
-      .string()
-      .trim()
-      .refine(isValidIsoDate, "Valid expiry date (YYYY-MM-DD) is required"),
+    settlementChoice: z.enum(PROVISIONAL_SETTLEMENT_CHOICES).optional().default("deduct_later"),
   })
   .superRefine((val, ctx) => {
+    const formDefaults = defaultsForDosageForm(val.dosageForm);
+    if (!formDefaults.editableUnitsPerPack && val.unitsPerPack !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["unitsPerPack"],
+        message: `${formDefaults.label} must use 1 unit per ${formDefaults.packUnit}.`,
+      });
+    }
     if (val.salePricePaise > val.mrpPaise) {
       ctx.addIssue({
         code: "custom",
@@ -171,6 +190,12 @@ export const CompleteProvisionalMedicineInputSchema = z
   });
 
 export type CompleteProvisionalMedicineInput = z.input<typeof CompleteProvisionalMedicineInputSchema>;
+
+export const WriteOffProvisionalOwedStockInputSchema = z.object({
+  medicineId: z.string().uuid("Invalid medicine ID"),
+});
+
+export type WriteOffProvisionalOwedStockInput = z.input<typeof WriteOffProvisionalOwedStockInputSchema>;
 
 export const CompleteProvisionalDoctorInputSchema = z
   .object({

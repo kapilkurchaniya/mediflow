@@ -533,40 +533,6 @@ export async function createSale(
         : 0;
     const totalOutQty = p.baseQty + effectiveFreeQty;
 
-    // Provisional items (needs_completion=true) receive any stock shortfall in the same
-    // transaction so that after the sale qty_on_hand nets to 0 and the ledger balances.
-    if (p.medicine.needsCompletion) {
-      const [liveBatch] = await tx
-        .select({ qtyOnHand: schema.batches.qtyOnHand })
-        .from(schema.batches)
-        .where(
-          and(
-            eq(schema.batches.id, p.batch.id),
-            eq(schema.batches.tenantId, ctx.tenantId),
-            eq(schema.batches.storeId, ctx.storeId),
-          ),
-        )
-        .for("update");
-      const availableQty = liveBatch?.qtyOnHand ?? 0;
-      if (availableQty < totalOutQty) {
-        const shortfall = totalOutQty - availableQty;
-        await recordStockMovement({
-          tx,
-          tenantId: ctx.tenantId,
-          storeId: ctx.storeId,
-          batchId: p.batch.id,
-          medicineId: p.medicine.id,
-          type: "adjustment",
-          qtyChange: shortfall,
-          unitCost: p.batch.purchaseRate,
-          refType: "provisional_sale_receipt",
-          refId: sale.id,
-          note: "Billed before item was registered (POS)",
-          userId: ctx.userId,
-        });
-      }
-    }
-
     await recordStockMovement({
       tx,
       tenantId: ctx.tenantId,

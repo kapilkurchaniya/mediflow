@@ -24,6 +24,7 @@ export interface SearchResultBatch {
   batchNo: string;
   expiryDate: string;
   qtyOnHand: number;
+  isProvisional?: boolean;
   mrp: number;
   saleRate?: number;
 }
@@ -32,6 +33,8 @@ export interface SearchResultMedicine {
   id: string;
   name: string;
   genericName?: string | null;
+  dosageForm?: string | null;
+  packSize?: string | null;
   gstRateBp: number;
   rxRequired?: boolean | null;
   schedule?: string | null;
@@ -356,7 +359,8 @@ export function mapHeldItemsToCartLines(items: ResumeHeldSaleResult["revalidatio
       rxRequired: it.rxRequired ?? null,
       schedule: it.schedule ?? null,
       needsCompletion: Boolean(it.needsCompletion),
-      autoFefo: it.needsCompletion ? false : Boolean(it.isAutoFefo),
+      isProvisional: Boolean(it.isProvisional),
+      autoFefo: it.isProvisional ? false : Boolean(it.isAutoFefo),
     };
   });
 }

@@ -320,7 +320,7 @@ export function SearchBar({
                 Add &ldquo;{query.trim()}&rdquo; as new item
               </span>
               <span className="text-[10.5px] font-mono text-brand-600 bg-white px-1.5 py-0.5 rounded border border-brand-200">
-                Enter
+                Enter → Bill a new item
               </span>
             </button>
           )}
@@ -450,8 +450,10 @@ export function SearchBar({
                     </td>
                     <td className="text-right">
                       <span className="font-mono font-bold text-ink-900 text-xs">
-                        {res.medicine.needsCompletion && batch.qtyOnHand === 0
-                          ? "0 (NEW)"
+                        {batch.isProvisional
+                          ? batch.qtyOnHand < 0
+                            ? `Owed ${Math.abs(batch.qtyOnHand)}`
+                            : "0 (NEW)"
                           : batch.qtyOnHand}
                       </span>
                     </td>

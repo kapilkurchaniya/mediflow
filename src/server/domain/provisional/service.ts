@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { format } from "date-fns";
 import { schema, type DbOrTx, type Tx } from "@/server/db";
 import { isUniqueViolation } from "@/server/db/errors";
@@ -7,6 +7,8 @@ import { writeAudit } from "@/server/audit";
 import { DomainError } from "@/server/errors";
 import { can, type AuthCtx } from "@/server/rbac";
 import { canViewCost } from "@/server/redact";
+import { recordStockMovement } from "@/server/domain/stock";
+import { defaultsForDosageForm } from "@/lib/packaging";
 import type { PosSearchResultItem } from "@/server/domain/pos/search";
 import {
   CompleteProvisionalDoctorInputSchema,
@@ -49,6 +51,7 @@ async function insertProvisionalBatchWithRetry(
           mrp: params.mrp,
           saleRate: params.saleRate,
           qtyOnHand: 0,
+          isProvisional: true,
           status: "active",
         })
         .returning();
@@ -64,8 +67,8 @@ async function insertProvisionalBatchWithRetry(
 }
 
 /**
- * Creates a provisional medicine + zero-stock batch from POS (or reuses an existing
- * `needs_completion` medicine with the same trimmed case-insensitive name in the tenant).
+ * Creates a provisional medicine + zero-stock provisional batch (`is_provisional = true`) from POS
+ * (or reuses an existing `needs_completion` medicine with the same trimmed case-insensitive name).
  */
 export async function createProvisionalPosItemDomain(
   tx: Tx,
@@ -81,12 +84,17 @@ export async function createProvisionalPosItemDomain(
   const input = parsed.data;
   const now = opts.now ?? new Date();
   const todayStr = format(now, "yyyy-MM-dd");
-  const cleanPackUnit = input.packUnit.toLowerCase();
-  const cleanLooseUnit = (input.looseUnit || (cleanPackUnit === "strip" ? "tablet" : "unit")).toLowerCase();
+  const formDefaults = defaultsForDosageForm(input.dosageForm);
+  const cleanPackUnit = (input.packUnit || formDefaults.packUnit).toLowerCase();
+  const effectiveUnitsPerPack = formDefaults.editableUnitsPerPack
+    ? (input.unitsPerPack ?? formDefaults.defaultUnitsPerPack)
+    : 1;
+  const cleanLooseUnit = (input.looseUnit || formDefaults.looseUnit).toLowerCase();
+  const cleanPackSize = input.packSize?.trim() || null;
   const effectiveMrp = input.mrpPaise ?? input.salePricePaise;
   const effectivePurchasePerPack = input.purchasePricePaise ?? 0;
   const effectivePurchasePerUnit =
-    effectivePurchasePerPack > 0 ? Math.round(effectivePurchasePerPack / input.unitsPerPack) : 0;
+    effectivePurchasePerPack > 0 ? Math.round(effectivePurchasePerPack / effectiveUnitsPerPack) : 0;
   const rxRequired = input.schedule !== "none";
 
   // Reuse an existing provisional medicine with the same name (case-insensitive, trimmed) in this tenant
@@ -104,7 +112,7 @@ export async function createProvisionalPosItemDomain(
     .limit(1);
 
   if (existingMed) {
-    const existingBatches = await tx
+    const candidateBatches = await tx
       .select()
       .from(schema.batches)
       .where(
@@ -114,11 +122,16 @@ export async function createProvisionalPosItemDomain(
           eq(schema.batches.medicineId, existingMed.id),
           eq(schema.batches.status, "active"),
           gt(schema.batches.expiryDate, todayStr),
+          or(
+            and(eq(schema.batches.isProvisional, false), gt(schema.batches.qtyOnHand, 0)),
+            eq(schema.batches.isProvisional, true),
+          ),
         ),
       )
       .orderBy(asc(schema.batches.expiryDate), asc(schema.batches.id));
 
-    let batchesToReturn = existingBatches;
+    const realInStock = candidateBatches.filter((b) => !b.isProvisional && b.qtyOnHand > 0);
+    let batchesToReturn = realInStock.length > 0 ? realInStock : candidateBatches;
     if (batchesToReturn.length === 0) {
       const createdBatch = await insertProvisionalBatchWithRetry(tx, {
         tenantId: ctx.tenantId,
@@ -143,7 +156,7 @@ export async function createProvisionalPosItemDomain(
           expiryDate: createdBatch.expiryDate,
           saleRate: createdBatch.saleRate,
           mrp: createdBatch.mrp,
-          provisional: true,
+          isProvisional: true,
         },
         reason: "Provisional batch created for existing provisional medicine from POS",
       });
@@ -189,8 +202,10 @@ export async function createProvisionalPosItemDomain(
     .values({
       tenantId: ctx.tenantId,
       name: input.name,
+      dosageForm: input.dosageForm,
+      packSize: cleanPackSize,
       unit: cleanPackUnit,
-      unitsPerPack: input.unitsPerPack,
+      unitsPerPack: effectiveUnitsPerPack,
       packUnit: cleanPackUnit,
       looseUnit: cleanLooseUnit,
       gstRateBp: input.gstRateBp,
@@ -221,7 +236,10 @@ export async function createProvisionalPosItemDomain(
     entityId: medicine.id,
     newValue: {
       name: medicine.name,
+      dosageForm: medicine.dosageForm,
+      packSize: medicine.packSize,
       packUnit: medicine.packUnit,
+      looseUnit: medicine.looseUnit,
       unitsPerPack: medicine.unitsPerPack,
       gstRateBp: medicine.gstRateBp,
       schedule: medicine.schedule,
@@ -231,6 +249,7 @@ export async function createProvisionalPosItemDomain(
       needsCompletion: true,
       batchId: batch.id,
       batchNo: batch.batchNo,
+      isProvisional: true,
     },
     reason: "Provisional medicine created from POS",
   });
@@ -325,8 +344,83 @@ export async function quickAddDoctorFromPosDomain(
 }
 
 /**
- * Completes master details for a provisional medicine (and updates its provisional batch's
- * real batch number / expiry without altering stock quantity bookkeeping) and clears `needs_completion`.
+ * Writes off all negative owed quantities on provisional batches for `(ctx.storeId, medicineId)`.
+ * Leaves batch numbers intact and posts positive `provisional_writeoff` adjustment movements so
+ * future real stock receipts will not deduct previously sold provisional units.
+ */
+export async function writeOffProvisionalOwedStockDomain(
+  tx: Tx,
+  ctx: Pick<AuthCtx, "tenantId" | "storeId" | "userId">,
+  medicineId: string,
+): Promise<{ writtenOffQty: number }> {
+  const [med] = await tx
+    .select({ id: schema.medicines.id, name: schema.medicines.name })
+    .from(schema.medicines)
+    .where(and(eq(schema.medicines.id, medicineId), eq(schema.medicines.tenantId, ctx.tenantId)))
+    .limit(1);
+
+  if (!med) {
+    throw new DomainError("NOT_FOUND", "Medicine not found.");
+  }
+
+  const provisionalBatches = await tx
+    .select({
+      id: schema.batches.id,
+      qtyOnHand: schema.batches.qtyOnHand,
+    })
+    .from(schema.batches)
+    .where(
+      and(
+        eq(schema.batches.tenantId, ctx.tenantId),
+        eq(schema.batches.storeId, ctx.storeId),
+        eq(schema.batches.medicineId, medicineId),
+        eq(schema.batches.isProvisional, true),
+        lt(schema.batches.qtyOnHand, 0),
+      ),
+    )
+    .orderBy(asc(schema.batches.createdAt), asc(schema.batches.id))
+    .for("update");
+
+  let totalWrittenOff = 0;
+  for (const pb of provisionalBatches) {
+    const delta = -pb.qtyOnHand;
+    if (delta <= 0) continue;
+
+    await recordStockMovement({
+      tx,
+      tenantId: ctx.tenantId,
+      storeId: ctx.storeId,
+      batchId: pb.id,
+      medicineId,
+      type: "adjustment",
+      qtyChange: delta,
+      refType: "provisional_writeoff",
+      refId: pb.id,
+      note: "Written off provisional owed stock (shelf stock entered as-is)",
+      userId: ctx.userId,
+    });
+
+    totalWrittenOff += delta;
+  }
+
+  if (totalWrittenOff > 0) {
+    await writeAudit(tx, ctx, {
+      action: "stock_adjust",
+      entityType: "medicine",
+      entityId: medicineId,
+      oldValue: { owedQty: totalWrittenOff },
+      newValue: { owedQty: 0 },
+      reason: "Written off provisional owed stock",
+    });
+  }
+
+  return { writtenOffQty: totalWrittenOff };
+}
+
+/**
+ * Completes master details for a provisional medicine and clears `needs_completion`.
+ * Never renames or alters the provisional `NEW-...` batch; optionally writes off owed stock
+ * in the current store when `settlementChoice === "write_off"`.
  */
 export async function completeProvisionalMedicineDomain(
   tx: Tx,
@@ -334,7 +428,7 @@ export async function completeProvisionalMedicineDomain(
   rawInput: CompleteProvisionalMedicineInput,
 ): Promise<{
   medicine: typeof schema.medicines.$inferSelect;
-  batch: typeof schema.batches.$inferSelect | null;
+  writtenOffQty: number;
 }> {
   const parsed = CompleteProvisionalMedicineInputSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -365,12 +459,40 @@ export async function completeProvisionalMedicineDomain(
     }
   }
 
+  const [existingSaleItem] = await tx
+    .select({ id: schema.saleItems.id })
+    .from(schema.saleItems)
+    .where(
+      and(
+        eq(schema.saleItems.tenantId, ctx.tenantId),
+        eq(schema.saleItems.medicineId, existingMed.id),
+      ),
+    )
+    .limit(1);
+  const hasSales = Boolean(existingSaleItem);
+
+  const formDefaults = defaultsForDosageForm(input.dosageForm);
   const cleanPackUnit = input.packUnit.toLowerCase();
   const cleanLooseUnit = (
     input.looseUnit?.trim() ||
     existingMed.looseUnit ||
-    (cleanPackUnit === "strip" ? "tablet" : "unit")
+    formDefaults.looseUnit
   ).toLowerCase();
+
+  if (
+    hasSales &&
+    (input.unitsPerPack !== existingMed.unitsPerPack ||
+      cleanPackUnit !== existingMed.packUnit.toLowerCase() ||
+      cleanLooseUnit !== existingMed.looseUnit.toLowerCase())
+  ) {
+    throw new DomainError(
+      "PACKAGING_LOCKED",
+      "Units per pack and pack unit cannot be changed because units were already sold in base units of the original pack size.",
+    );
+  }
+
+  const cleanPackSize =
+    input.packSize !== undefined ? input.packSize?.trim() || null : existingMed.packSize;
   const cleanBarcode = input.barcode?.trim() || null;
   const cleanGeneric = input.genericName?.trim() || null;
   const cleanComposition =
@@ -389,6 +511,8 @@ export async function completeProvisionalMedicineDomain(
       .update(schema.medicines)
       .set({
         name: input.name,
+        dosageForm: input.dosageForm,
+        packSize: cleanPackSize,
         genericName: cleanGeneric,
         composition: cleanComposition,
         strength: cleanStrength,
@@ -419,81 +543,10 @@ export async function completeProvisionalMedicineDomain(
     throw err;
   }
 
-  // Locate target batch in current store (explicit batchId, or latest NEW-% provisional batch)
-  let targetBatch: typeof schema.batches.$inferSelect | undefined;
-  if (input.batchId) {
-    const [b] = await tx
-      .select()
-      .from(schema.batches)
-      .where(
-        and(
-          eq(schema.batches.id, input.batchId),
-          eq(schema.batches.tenantId, ctx.tenantId),
-          eq(schema.batches.storeId, ctx.storeId),
-          eq(schema.batches.medicineId, existingMed.id),
-        ),
-      )
-      .for("update");
-    if (!b) {
-      throw new DomainError("NOT_FOUND", "Batch not found.");
-    }
-    targetBatch = b;
-  } else {
-    const [b] = await tx
-      .select()
-      .from(schema.batches)
-      .where(
-        and(
-          eq(schema.batches.tenantId, ctx.tenantId),
-          eq(schema.batches.storeId, ctx.storeId),
-          eq(schema.batches.medicineId, existingMed.id),
-          like(schema.batches.batchNo, "NEW-%"),
-        ),
-      )
-      .orderBy(desc(schema.batches.createdAt))
-      .limit(1)
-      .for("update");
-    targetBatch = b;
-  }
-
-  let updatedBatch: typeof schema.batches.$inferSelect | null = null;
-  if (targetBatch) {
-    const cleanBatchNo = input.batchNo.trim().toUpperCase();
-    const unitPurchaseRate =
-      input.purchasePricePaise !== undefined && input.purchasePricePaise !== null
-        ? Math.round(input.purchasePricePaise / input.unitsPerPack)
-        : targetBatch.purchaseRate;
-
-    try {
-      // Never mutate qtyOnHand or stock_movements here; qty bookkeeping stays untouched.
-      const [bRow] = await tx
-        .update(schema.batches)
-        .set({
-          batchNo: cleanBatchNo,
-          expiryDate: input.expiryDate,
-          mrp: input.mrpPaise,
-          saleRate: input.salePricePaise,
-          purchaseRate: unitPurchaseRate,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(schema.batches.id, targetBatch.id),
-            eq(schema.batches.tenantId, ctx.tenantId),
-            eq(schema.batches.storeId, ctx.storeId),
-          ),
-        )
-        .returning();
-      updatedBatch = bRow ?? null;
-    } catch (err: unknown) {
-      if (isUniqueViolation(err, "batches_store_med_batch_uq")) {
-        throw new DomainError(
-          "DUPLICATE_BATCH",
-          "A batch with this number already exists for this medicine in this store.",
-        );
-      }
-      throw err;
-    }
+  let writtenOffQty = 0;
+  if (input.settlementChoice === "write_off") {
+    const res = await writeOffProvisionalOwedStockDomain(tx, ctx, existingMed.id);
+    writtenOffQty = res.writtenOffQty;
   }
 
   await writeAudit(tx, ctx, {
@@ -502,6 +555,8 @@ export async function completeProvisionalMedicineDomain(
     entityId: existingMed.id,
     oldValue: {
       name: existingMed.name,
+      dosageForm: existingMed.dosageForm,
+      packSize: existingMed.packSize,
       hsn: existingMed.hsn,
       barcode: existingMed.barcode,
       packUnit: existingMed.packUnit,
@@ -511,10 +566,11 @@ export async function completeProvisionalMedicineDomain(
       mrp: existingMed.mrp,
       salePrice: existingMed.salePrice,
       needsCompletion: existingMed.needsCompletion,
-      ...(targetBatch ? { batchNo: targetBatch.batchNo, expiryDate: targetBatch.expiryDate } : {}),
     },
     newValue: {
       name: updatedMed.name,
+      dosageForm: updatedMed.dosageForm,
+      packSize: updatedMed.packSize,
       hsn: updatedMed.hsn,
       barcode: updatedMed.barcode,
       packUnit: updatedMed.packUnit,
@@ -524,12 +580,13 @@ export async function completeProvisionalMedicineDomain(
       mrp: updatedMed.mrp,
       salePrice: updatedMed.salePrice,
       needsCompletion: false,
-      ...(updatedBatch ? { batchNo: updatedBatch.batchNo, expiryDate: updatedBatch.expiryDate } : {}),
+      settlementChoice: input.settlementChoice,
+      writtenOffQty,
     },
     reason: "Completed provisional medicine details",
   });
 
-  return { medicine: updatedMed, batch: updatedBatch };
+  return { medicine: updatedMed, writtenOffQty };
 }
 
 /**
@@ -619,8 +676,12 @@ export async function completeProvisionalDoctorDomain(
 export interface PendingProvisionalMedicine {
   id: string;
   name: string;
+  dosageForm: string | null;
+  packSize: string | null;
   createdAt: Date;
   soldQty: number;
+  owedQty: number;
+  hasSales: boolean;
   packUnit: string;
   looseUnit: string;
   unitsPerPack: number;
@@ -635,7 +696,18 @@ export interface PendingProvisionalMedicine {
   strength: string | null;
   barcode: string | null;
   reorderLevel: number;
-  batch: { id: string; batchNo: string; expiryDate: string } | null;
+}
+
+export interface OwedProvisionalMedicine {
+  id: string;
+  name: string;
+  needsCompletion: boolean;
+  owedQty: number;
+  unitsPerPack: number;
+  packUnit: string;
+  looseUnit: string;
+  dosageForm: string | null;
+  packSize: string | null;
 }
 
 export interface PendingProvisionalDoctor {
@@ -653,10 +725,12 @@ export interface PendingProvisionalDoctor {
 export interface PendingCompletionsResult {
   medicines: PendingProvisionalMedicine[];
   doctors: PendingProvisionalDoctor[];
+  owedMedicines: OwedProvisionalMedicine[];
 }
 
 /**
  * Lists provisional medicines and doctors awaiting completion for `ctx.tenantId`,
+ * plus current-store medicines with owed provisional stock (`owedQty > 0`),
  * filtered strictly by the caller's permissions (`medicine.manage` and `prescription.approve`).
  */
 export async function getPendingCompletionsDomain(
@@ -667,28 +741,70 @@ export async function getPendingCompletionsDomain(
   const canCompleteDoctors = can(ctx, "prescription.approve");
 
   if (!canCompleteMedicines && !canCompleteDoctors) {
-    return { medicines: [], doctors: [] };
+    return { medicines: [], doctors: [], owedMedicines: [] };
   }
 
   let medicines: PendingProvisionalMedicine[] = [];
+  let owedMedicines: OwedProvisionalMedicine[] = [];
+
   if (canCompleteMedicines) {
-    const medRows = await dbOrTx
-      .select()
-      .from(schema.medicines)
-      .where(
-        and(
-          eq(schema.medicines.tenantId, ctx.tenantId),
-          eq(schema.medicines.needsCompletion, true),
-          eq(schema.medicines.isActive, true),
-        ),
-      )
-      .orderBy(desc(schema.medicines.createdAt));
+    const [medRows, owedRows] = await Promise.all([
+      dbOrTx
+        .select()
+        .from(schema.medicines)
+        .where(
+          and(
+            eq(schema.medicines.tenantId, ctx.tenantId),
+            eq(schema.medicines.needsCompletion, true),
+            eq(schema.medicines.isActive, true),
+          ),
+        )
+        .orderBy(desc(schema.medicines.createdAt)),
+      dbOrTx
+        .select({
+          id: schema.medicines.id,
+          name: schema.medicines.name,
+          needsCompletion: schema.medicines.needsCompletion,
+          unitsPerPack: schema.medicines.unitsPerPack,
+          packUnit: schema.medicines.packUnit,
+          looseUnit: schema.medicines.looseUnit,
+          dosageForm: schema.medicines.dosageForm,
+          packSize: schema.medicines.packSize,
+          owedQty: sql<number>`COALESCE(SUM(GREATEST(0, -${schema.batches.qtyOnHand})), 0)::int`,
+        })
+        .from(schema.batches)
+        .innerJoin(schema.medicines, eq(schema.batches.medicineId, schema.medicines.id))
+        .where(
+          and(
+            eq(schema.batches.tenantId, ctx.tenantId),
+            eq(schema.batches.storeId, ctx.storeId),
+            eq(schema.batches.isProvisional, true),
+            lt(schema.batches.qtyOnHand, 0),
+            eq(schema.medicines.tenantId, ctx.tenantId),
+            eq(schema.medicines.isActive, true),
+          ),
+        )
+        .groupBy(
+          schema.medicines.id,
+          schema.medicines.name,
+          schema.medicines.needsCompletion,
+          schema.medicines.unitsPerPack,
+          schema.medicines.packUnit,
+          schema.medicines.looseUnit,
+          schema.medicines.dosageForm,
+          schema.medicines.packSize,
+        )
+        .orderBy(desc(sql`SUM(GREATEST(0, -${schema.batches.qtyOnHand}))`), asc(schema.medicines.name)),
+    ]);
+
+    owedMedicines = owedRows.filter((r) => r.owedQty > 0);
+    const owedMap = new Map(owedMedicines.map((r) => [r.id, r.owedQty]));
 
     if (medRows.length > 0) {
       const medIds = medRows.map((m) => m.id);
       const allowCost = canViewCost(ctx);
 
-      const [soldRows, batchRows] = await Promise.all([
+      const [soldRows, anySaleItemRows] = await Promise.all([
         dbOrTx
           .select({
             medicineId: schema.saleItems.medicineId,
@@ -706,39 +822,30 @@ export async function getPendingCompletionsDomain(
           )
           .groupBy(schema.saleItems.medicineId),
         dbOrTx
-          .select({
-            id: schema.batches.id,
-            medicineId: schema.batches.medicineId,
-            batchNo: schema.batches.batchNo,
-            expiryDate: schema.batches.expiryDate,
-            createdAt: schema.batches.createdAt,
+          .selectDistinct({
+            medicineId: schema.saleItems.medicineId,
           })
-          .from(schema.batches)
+          .from(schema.saleItems)
           .where(
             and(
-              eq(schema.batches.tenantId, ctx.tenantId),
-              eq(schema.batches.storeId, ctx.storeId),
-              inArray(schema.batches.medicineId, medIds),
+              eq(schema.saleItems.tenantId, ctx.tenantId),
+              inArray(schema.saleItems.medicineId, medIds),
             ),
-          )
-          .orderBy(desc(schema.batches.createdAt)),
+          ),
       ]);
 
       const soldMap = new Map(soldRows.map((r) => [r.medicineId, r.soldQty]));
-      const batchMap = new Map<string, { id: string; batchNo: string; expiryDate: string }>();
-      for (const b of batchRows) {
-        const existing = batchMap.get(b.medicineId);
-        // Prefer NEW-% provisional batch if multiple exist
-        if (!existing || (!existing.batchNo.startsWith("NEW-") && b.batchNo.startsWith("NEW-"))) {
-          batchMap.set(b.medicineId, { id: b.id, batchNo: b.batchNo, expiryDate: b.expiryDate });
-        }
-      }
+      const hasSalesSet = new Set(anySaleItemRows.map((r) => r.medicineId));
 
       medicines = medRows.map((m) => ({
         id: m.id,
         name: m.name,
+        dosageForm: m.dosageForm,
+        packSize: m.packSize,
         createdAt: m.createdAt,
         soldQty: soldMap.get(m.id) ?? 0,
+        owedQty: owedMap.get(m.id) ?? 0,
+        hasSales: hasSalesSet.has(m.id),
         packUnit: m.packUnit,
         looseUnit: m.looseUnit,
         unitsPerPack: m.unitsPerPack,
@@ -753,7 +860,6 @@ export async function getPendingCompletionsDomain(
         strength: m.strength,
         barcode: m.barcode,
         reorderLevel: m.reorderLevel,
-        batch: batchMap.get(m.id) ?? null,
       }));
     }
   }
@@ -783,5 +889,5 @@ export async function getPendingCompletionsDomain(
       .orderBy(desc(schema.doctors.createdAt));
   }
 
-  return { medicines, doctors };
+  return { medicines, doctors, owedMedicines };
 }

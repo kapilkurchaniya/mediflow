@@ -386,14 +386,21 @@ Two helpers sit on the search result:
 
 If a customer asks for a medicine or brings a prescription from a doctor that isn't in MediFlow yet, you can still finish the bill immediately and fill in the full master details later (online only):
 
-- **Billing a new medicine on the fly:** Type the medicine name in the POS search box. When no matches are found, click **Add "<name>" as new item** (or press **Enter**). Fill in the **Item Name**, **Pack Unit**, **Units per Pack**, **Selling Price per Pack (incl. GST)**, and optional **MRP**, **GST Rate**, **Schedule**, or **Purchase Cost**, then click **Add & Bill Item**.
-  - The item goes straight into the cart with a **NEW** badge so you can complete the sale immediately (even before stock is formally received).
-  - If the item is marked **Schedule H, H1, X, or Narcotic**, doctor and prescription compliance rules still apply before checkout.
+- **Billing a new medicine on the fly:** Type the medicine name in the POS search box. When no matches are found, click **Add "<name>" as new item** (or press **Enter** — indicated by **Enter → Bill a new item**).
+  - Choose the **Form** (*Tablet*, *Capsule*, *Syrup/Suspension*, *Drops*, *Ointment/Cream/Gel*, *Injection*, *Inhaler/Spray*, *Sachet/Powder*, or *Other*). MediFlow picks the pack unit (*strip*, *bottle*, *tube*, *vial*, *box*, *pack*) and defaults automatically, updating the price label (for example, **Selling price per bottle (₹)**). Fixed-pack forms (*Syrup*, *Drops*, *Ointment*, *Injection*, *Inhaler*, *Other*) stay at `1` unit per pack; splittable forms (*Tablet*, *Capsule*, *Sachet*) let you enter units per pack and sell loose units in the cart.
+  - Optionally add **Pack size** (such as `100 ml`, `15 g`, or `10 tablets`), **MRP**, **GST Rate**, **Schedule**, or **Purchase Cost**, then click **Add & Bill Item**.
+  - The item goes straight into the cart with a **NEW** badge so you can complete the sale immediately. If it is marked **Schedule H, H1, X, or Narcotic**, doctor and prescription compliance rules still apply before checkout.
+- **How stock billed before entry ("owed stock") is tracked:** Units billed from a provisional item go negative on its temporary `NEW-...` batch (for example `-3` after selling `3`), and returns add those units back cleanly. Until real stock arrives in that store, POS keeps letting you bill that item.
+  - When real stock is later received for that store via a **Purchase GRN**, **Opening stock**, **Stock transfer in**, or a **supplier replacement claim**, MediFlow automatically deducts the owed units from the incoming stock and zeroes the provisional balance.
+  - In **Complete item details** (and under **Sold before stock was entered** on **Inventory → Pending item details**), if units are owed you can pick:
+    - **Deduct them from the next stock I add** *(default)* — lets incoming stock automatically settle the owed units, or
+    - **Don't deduct — the stock I'll enter is what's left on the shelf** (or **Don't deduct (write off)**) — clears the owed balance immediately so incoming stock stays intact (use this when the physical count you are about to enter is already after those sales).
+  - Once an item has already been billed, its **Pack unit** and **Units per pack** are locked so owed units stay consistent with the billed pack size.
 - **Quick-adding an unregistered doctor:** In the **Doctor & Prescription** panel, click **New Doctor** and enter the doctor's **Name**, **Medical Council Reg No**, and optional **Clinic / Hospital**. If that registration number already exists, MediFlow selects the existing doctor instead of showing an error.
 - **Completing details right after the bill:** When a bill includes any new item or incomplete doctor, a **"Complete details for new entries"** window appears on the counter without leaving POS:
-  - Managers and pharmacists can click **Complete now** to enter the **HSN code**, **real batch number**, **expiry date**, or doctor **qualification** and **hospital / address**, or click **Print Receipt** / **Not now** to finish later.
+  - Managers and pharmacists can click **Complete now** to finish the item's **HSN code**, **form/pack size**, **pricing**, or doctor **qualification** and **hospital / address**, or click **Print receipt** / **Not now** to go to the receipt and finish later.
   - Cashiers without catalog or compliance edit permissions see a read-only reminder to ask a manager to complete the details.
-- **Completing details later:** Managers and pharmacists also see a once-per-session reminder when opening MediFlow, **Incomplete** badges on **Inventory → Item master** and **Compliance → Doctor master**, and the full queue under **Inventory → Pending item details**.
+- **Completing details later:** Managers and pharmacists also see a once-per-session reminder when opening MediFlow, **Incomplete** and **Owed N** badges on **Inventory → Item master** (and **Incomplete** badges on **Compliance → Doctor master**), and the full queue under **Inventory → Pending item details**.
 
 ### 5.5 Discounts
 

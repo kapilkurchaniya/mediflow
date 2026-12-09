@@ -181,8 +181,9 @@ export function CartTable({
                   const availableStock = line.autoFefo
                     ? (fefoPreview?.totalAvailable ?? line.totalAvailableStock ?? line.qtyOnHand)
                     : line.qtyOnHand;
-                  const isStockShortage = !line.needsCompletion && availableStock < lineCalc.baseQty;
-                  const isAtStockLimit = !line.needsCompletion && availableStock > 0 && availableStock === lineCalc.baseQty;
+                  const skipShortageCheck = Boolean(line.needsCompletion || line.isProvisional);
+                  const isStockShortage = !skipShortageCheck && availableStock < lineCalc.baseQty;
+                  const isAtStockLimit = !skipShortageCheck && availableStock > 0 && availableStock === lineCalc.baseQty;
 
                   return (
                     <tr

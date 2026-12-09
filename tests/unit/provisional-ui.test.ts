@@ -3,6 +3,7 @@ import {
   PROVISIONAL_REMINDER_DISABLED_KEY,
   buildProvisionalReminderSessionKey,
   defaultLooseUnitForPack,
+  formatOwedQtySummary,
   formatPendingSummaryText,
   isValidExpiryIsoDate,
   parseRupeesInputToPaise,
@@ -22,18 +23,23 @@ describe("Provisional UI pure client helpers", () => {
     expect(Number.isNaN(parseRupeesInputToPaise("abc"))).toBe(true);
   });
 
-  it("maps default loose unit by pack unit and validates expiry dates", () => {
+  it("maps default loose unit by pack unit, validates dates, and formats owed quantities", () => {
     expect(defaultLooseUnitForPack("strip")).toBe("tablet");
-    expect(defaultLooseUnitForPack("bottle")).toBe("unit");
+    expect(defaultLooseUnitForPack("box")).toBe("sachet");
+    expect(defaultLooseUnitForPack("bottle")).toBe("piece");
     expect(isValidExpiryIsoDate("2028-02-29")).toBe(true);
     expect(isValidExpiryIsoDate("2027-02-29")).toBe(false);
     expect(isValidExpiryIsoDate("2027-13-01")).toBe(false);
+    expect(formatOwedQtySummary(13, 10, "strip", "tablet")).toBe("1 strip + 3 tablets (13 tablets)");
+    expect(formatOwedQtySummary(20, 10, "strip", "tablet")).toBe("2 strips (20 tablets)");
+    expect(formatOwedQtySummary(3, 1, "bottle", "piece")).toBe("3 bottles");
   });
 
-  it("validates Bill a New Item form values and converts rupees to paise", () => {
-    const ok = validateNewPosItemFields({
+  it("validates Bill a New Item form values with dosageForm and dynamic labels", () => {
+    const okTablet = validateNewPosItemFields({
       name: "  Dolo 650  ",
-      packUnit: "strip",
+      dosageForm: "tablet",
+      packSize: "15 tablets",
       unitsPerPack: "15",
       salePriceRupees: "32.50",
       mrpRupees: "",
@@ -41,10 +47,12 @@ describe("Provisional UI pure client helpers", () => {
       schedule: "none",
       purchasePriceRupees: "21.00",
     });
-    expect(ok).toEqual({
+    expect(okTablet).toEqual({
       ok: true,
       data: {
         name: "Dolo 650",
+        dosageForm: "tablet",
+        packSize: "15 tablets",
         packUnit: "strip",
         looseUnit: "tablet",
         unitsPerPack: 15,
@@ -56,10 +64,38 @@ describe("Provisional UI pure client helpers", () => {
       },
     });
 
+    const okSyrup = validateNewPosItemFields({
+      name: "Benadryl",
+      dosageForm: "syrup",
+      packSize: "100 ml",
+      unitsPerPack: "1",
+      salePriceRupees: "120",
+      mrpRupees: "125",
+      gstRateBp: 500,
+      schedule: "none",
+      purchasePriceRupees: "",
+    });
+    expect(okSyrup).toEqual({
+      ok: true,
+      data: {
+        name: "Benadryl",
+        dosageForm: "syrup",
+        packSize: "100 ml",
+        packUnit: "bottle",
+        looseUnit: "piece",
+        unitsPerPack: 1,
+        salePricePaise: 12000,
+        mrpPaise: 12500,
+        gstRateBp: 500,
+        schedule: "none",
+      },
+    });
+
     const overMrp = validateNewPosItemFields({
       name: "Item",
-      packUnit: "strip",
-      unitsPerPack: "1",
+      dosageForm: "tablet",
+      packSize: "",
+      unitsPerPack: "10",
       salePriceRupees: "50",
       mrpRupees: "40",
       gstRateBp: 500,
@@ -68,9 +104,10 @@ describe("Provisional UI pure client helpers", () => {
     });
     expect(overMrp).toEqual({ ok: false, error: "Selling price cannot exceed MRP." });
 
-    const zeroSale = validateNewPosItemFields({
+    const zeroBottleSale = validateNewPosItemFields({
       name: "Item",
-      packUnit: "strip",
+      dosageForm: "syrup",
+      packSize: "",
       unitsPerPack: "1",
       salePriceRupees: "0",
       mrpRupees: "",
@@ -78,12 +115,17 @@ describe("Provisional UI pure client helpers", () => {
       schedule: "none",
       purchasePriceRupees: "",
     });
-    expect(zeroSale.ok).toBe(false);
+    expect(zeroBottleSale).toEqual({
+      ok: false,
+      error: "Selling price per bottle must be greater than ₹0.",
+    });
   });
 
-  it("validates medicine completion form fields", () => {
+  it("validates medicine completion form fields without batch inputs", () => {
     const base = {
       name: "Dolo 650",
+      dosageForm: "tablet" as const,
+      packSize: "15 tablets",
       genericName: "Paracetamol",
       composition: "",
       strength: "650mg",
@@ -100,23 +142,32 @@ describe("Provisional UI pure client helpers", () => {
       salePriceRupees: "32",
       purchasePriceRupees: "22",
       reorderLevel: "10",
-      batchNo: "dl650a",
-      expiryDate: "2028-10-31",
+      settlementChoice: "deduct_later" as const,
     };
     const res = validateMedicineCompletionFields(base);
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.data.batchNo).toBe("DL650A");
+      expect(res.data.dosageForm).toBe("tablet");
+      expect(res.data.packSize).toBe("15 tablets");
       expect(res.data.mrpPaise).toBe(3500);
       expect(res.data.salePricePaise).toBe(3200);
       expect(res.data.purchasePricePaise).toBe(2200);
+      expect(res.data.settlementChoice).toBe("deduct_later");
     }
 
     expect(validateMedicineCompletionFields({ ...base, hsn: "123" })).toEqual({
       ok: false,
       error: "HSN code must be 4 to 8 digits.",
     });
-    expect(validateMedicineCompletionFields({ ...base, batchNo: "  " }).ok).toBe(false);
+    expect(
+      validateMedicineCompletionFields({
+        ...base,
+        dosageForm: "syrup",
+        packUnit: "bottle",
+        looseUnit: "piece",
+        unitsPerPack: "5",
+      }).ok,
+    ).toBe(false);
   });
 
   it("validates doctor completion form fields", () => {

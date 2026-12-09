@@ -6,9 +6,9 @@ import { createProvisionalPosItem } from "@/app/actions/provisional-masters";
 import { actionError } from "@/lib/action-result";
 import { DEFAULT_GST_RATE_BP, GST_RATES_BP } from "@/lib/regulatory";
 import { SCHEDULE_OPTIONS } from "@/lib/schedule";
+import { DOSAGE_FORM_OPTIONS, defaultsForDosageForm, type DosageForm } from "@/lib/packaging";
 import { useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 import {
-  PACK_UNIT_OPTIONS,
   validateNewPosItemFields,
   type ProvisionalScheduleValue,
 } from "@/lib/provisional-ui";
@@ -50,8 +50,9 @@ function BillNewItemModalContent({
   useKeyScope("modal", true);
 
   const [name, setName] = useState(initialName);
-  const [packUnit, setPackUnit] = useState("strip");
-  const [unitsPerPack, setUnitsPerPack] = useState("1");
+  const [dosageForm, setDosageForm] = useState<DosageForm>("tablet");
+  const [packSize, setPackSize] = useState("");
+  const [unitsPerPack, setUnitsPerPack] = useState("10");
   const [salePriceRupees, setSalePriceRupees] = useState("");
   const [mrpRupees, setMrpRupees] = useState("");
   const [gstRateBp, setGstRateBp] = useState<number>(DEFAULT_GST_RATE_BP);
@@ -59,6 +60,8 @@ function BillNewItemModalContent({
   const [purchasePriceRupees, setPurchasePriceRupees] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const formDefaults = defaultsForDosageForm(dosageForm);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -71,11 +74,18 @@ function BillNewItemModalContent({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  const handleFormChange = (nextForm: DosageForm) => {
+    setDosageForm(nextForm);
+    const nextDefaults = defaultsForDosageForm(nextForm);
+    setUnitsPerPack(String(nextDefaults.defaultUnitsPerPack));
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const validated = validateNewPosItemFields({
       name,
-      packUnit,
+      dosageForm,
+      packSize,
       unitsPerPack,
       salePriceRupees,
       mrpRupees,
@@ -126,7 +136,7 @@ function BillNewItemModalContent({
               <Pill className="w-4 h-4 text-brand-600" /> Bill a new item
             </h3>
             <p className="text-[11px] text-ink-500 mt-0.5">
-              Bill immediately and complete HSN, batch, and supplier details later.
+              Bill immediately and complete HSN and master details later.
             </p>
           </div>
           <button
@@ -168,43 +178,77 @@ function BillNewItemModalContent({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="prov-item-pack-unit" className="text-[11px] font-semibold text-ink-600">
-                Pack Unit
+              <label htmlFor="prov-item-form" className="text-[11px] font-semibold text-ink-600">
+                Form *
               </label>
               <select
-                id="prov-item-pack-unit"
-                value={packUnit}
-                onChange={(e) => setPackUnit(e.target.value)}
+                id="prov-item-form"
+                required
+                value={dosageForm}
+                onChange={(e) => handleFormChange(e.target.value as DosageForm)}
                 className="select !py-1.5 text-xs mt-0.5"
               >
-                {PACK_UNIT_OPTIONS.map((u) => (
-                  <option key={u} value={u}>
-                    {u.charAt(0).toUpperCase() + u.slice(1)}
+                {DOSAGE_FORM_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
             </div>
+
+            {formDefaults.editableUnitsPerPack ? (
+              <div>
+                <label htmlFor="prov-item-upp" className="text-[11px] font-semibold text-ink-600">
+                  {formDefaults.unitsPerPackLabel} *
+                </label>
+                <input
+                  id="prov-item-upp"
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  value={unitsPerPack}
+                  onChange={(e) => setUnitsPerPack(e.target.value)}
+                  className="input !py-1.5 text-xs font-mono mt-0.5"
+                />
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="prov-item-pack-size" className="text-[11px] font-semibold text-ink-600">
+                  Pack size (optional)
+                </label>
+                <input
+                  id="prov-item-pack-size"
+                  type="text"
+                  value={packSize}
+                  onChange={(e) => setPackSize(e.target.value)}
+                  placeholder={formDefaults.packSizePlaceholder}
+                  className="input !py-1.5 text-xs mt-0.5"
+                />
+              </div>
+            )}
+          </div>
+
+          {formDefaults.editableUnitsPerPack && (
             <div>
-              <label htmlFor="prov-item-upp" className="text-[11px] font-semibold text-ink-600">
-                Units per Pack
+              <label htmlFor="prov-item-pack-size" className="text-[11px] font-semibold text-ink-600">
+                Pack size (optional)
               </label>
               <input
-                id="prov-item-upp"
-                type="number"
-                min={1}
-                step={1}
-                required
-                value={unitsPerPack}
-                onChange={(e) => setUnitsPerPack(e.target.value)}
-                className="input !py-1.5 text-xs font-mono mt-0.5"
+                id="prov-item-pack-size"
+                type="text"
+                value={packSize}
+                onChange={(e) => setPackSize(e.target.value)}
+                placeholder={formDefaults.packSizePlaceholder}
+                className="input !py-1.5 text-xs mt-0.5"
               />
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="prov-item-sale" className="text-[11px] font-semibold text-ink-600">
-                Selling Price / Pack (₹, incl. GST) *
+                Selling price per {formDefaults.packUnit} (₹) *
               </label>
               <input
                 id="prov-item-sale"
@@ -220,7 +264,7 @@ function BillNewItemModalContent({
             </div>
             <div>
               <label htmlFor="prov-item-mrp" className="text-[11px] font-semibold text-ink-600">
-                MRP / Pack (₹)
+                MRP per {formDefaults.packUnit} (₹)
               </label>
               <input
                 id="prov-item-mrp"
@@ -274,7 +318,7 @@ function BillNewItemModalContent({
 
           <div>
             <label htmlFor="prov-item-purchase" className="text-[11px] font-semibold text-ink-600">
-              Purchase Cost / Pack (₹, optional)
+              Purchase cost per {formDefaults.packUnit} (₹, optional)
             </label>
             <input
               id="prov-item-purchase"

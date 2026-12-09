@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Pill, Stethoscope, X, CheckCircle2, Printer, ArrowRight } from "lucide-react";
+import { defaultsForDosageForm } from "@/lib/packaging";
 import { useKeyScope } from "@/lib/keyboard/KeyboardProvider";
 import {
   CompleteMedicineForm,
@@ -166,10 +167,13 @@ export function ProvisionalEntriesModal({
                             </span>
                           </div>
                           <div className="text-[11px] text-ink-500 font-mono mt-0.5">
-                            {med.batch?.batchNo ? `Batch ${med.batch.batchNo}` : "Provisional item"}
-                            {typeof med.soldQty === "number" && med.soldQty > 0
-                              ? ` · Sold: ${med.soldQty}`
-                              : ""}
+                            {defaultsForDosageForm(med.dosageForm).label}
+                            {med.packSize ? ` · ${med.packSize}` : ""}
+                            {(med.owedQty ?? 0) > 0
+                              ? ` · Owed: ${med.owedQty}`
+                              : typeof med.soldQty === "number" && med.soldQty > 0
+                                ? ` · Sold: ${med.soldQty}`
+                                : ""}
                           </div>
                         </div>
                         {canManageMedicines ? (

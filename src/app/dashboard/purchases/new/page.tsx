@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { createPurchaseInvoice, PurchaseItemInput } from "@/app/actions/purchases";
 import { getSuppliers } from "@/app/actions/suppliers";
-import { getMedicines } from "@/app/actions/inventory";
+import { getMedicines, getStoreOwedQuantitiesByMedicine } from "@/app/actions/inventory";
 import { getPurchaseOrder } from "@/app/actions/purchase-orders";
 import {
   Save,
@@ -64,6 +64,7 @@ function NewPurchaseForm() {
     looseUnit: string;
   }[]>([]);
   const [linkedPo, setLinkedPo] = useState<{ id: string; poNo: string } | null>(null);
+  const [owedByMedId, setOwedByMedId] = useState<Record<string, number>>({});
 
   const defaultInvoiceDate = useState(() => getIstTodayStr())[0];
   const {
@@ -133,16 +134,22 @@ function NewPurchaseForm() {
       });
     getMedicines("", 500)
       .then((data) => {
-        setMedicines(
-          data.map((m) => ({
-            id: m.medicine.id,
-            name: m.medicine.name,
-            gstRateBp: m.medicine.gstRateBp,
-            unitsPerPack: m.medicine.unitsPerPack ?? 1,
-            packUnit: m.medicine.packUnit ?? "strip",
-            looseUnit: m.medicine.looseUnit ?? "tablet",
-          }))
-        );
+        const mapped = data.map((m) => ({
+          id: m.medicine.id,
+          name: m.medicine.name,
+          gstRateBp: m.medicine.gstRateBp,
+          unitsPerPack: m.medicine.unitsPerPack ?? 1,
+          packUnit: m.medicine.packUnit ?? "strip",
+          looseUnit: m.medicine.looseUnit ?? "tablet",
+        }));
+        setMedicines(mapped);
+        if (mapped.length > 0) {
+          getStoreOwedQuantitiesByMedicine(mapped.map((m) => m.id))
+            .then(setOwedByMedId)
+            .catch(() => {
+              // Non-critical hint only
+            });
+        }
       })
       .catch((err: unknown) => {
         setLoadError((prev) => prev || (err instanceof Error ? err.message : "Failed to load medicines list."));
@@ -598,6 +605,11 @@ function NewPurchaseForm() {
                               <span>
                                 1 {item.packUnit || "strip"} = {upp} {item.looseUnit || "tablet"}s
                               </span>
+                            </div>
+                          )}
+                          {(owedByMedId[item.medicineId] ?? 0) > 0 && (
+                            <div className="mt-1 text-[11px] font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5 max-w-fit">
+                              {owedByMedId[item.medicineId]} {owedByMedId[item.medicineId] === 1 ? "unit" : "units"} sold before stock entry will be deducted on save
                             </div>
                           )}
                         </td>

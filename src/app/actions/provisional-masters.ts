@@ -9,11 +9,13 @@ import {
   CompleteProvisionalMedicineInputSchema,
   CreateProvisionalPosItemInputSchema,
   QuickAddDoctorInputSchema,
+  WriteOffProvisionalOwedStockInputSchema,
   completeProvisionalDoctorDomain,
   completeProvisionalMedicineDomain,
   createProvisionalPosItemDomain,
   getPendingCompletionsDomain,
   quickAddDoctorFromPosDomain,
+  writeOffProvisionalOwedStockDomain,
   type PendingCompletionsResult,
 } from "@/server/domain/provisional";
 
@@ -51,6 +53,16 @@ export const completeProvisionalMedicine = protectedAction("medicine.manage")
   .inputSchema(CompleteProvisionalMedicineInputSchema)
   .action(async ({ parsedInput, ctx }) => {
     const result = await db.transaction((tx) => completeProvisionalMedicineDomain(tx, ctx, parsedInput));
+    revalidateProvisionalPaths();
+    return result;
+  });
+
+export const writeOffProvisionalOwedStock = protectedAction("medicine.manage")
+  .inputSchema(WriteOffProvisionalOwedStockInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const result = await db.transaction((tx) =>
+      writeOffProvisionalOwedStockDomain(tx, ctx, parsedInput.medicineId),
+    );
     revalidateProvisionalPaths();
     return result;
   });

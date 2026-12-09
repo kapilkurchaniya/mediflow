@@ -25,7 +25,7 @@ export const initialPosState: PosState = {
 function normalizeQty(line: PosCartLine, rawPack: number, rawLoose: number) {
   const upp = Math.max(1, line.unitsPerPack ?? 1);
   let packQty = Math.max(0, rawPack);
-  let looseQty = Math.max(0, rawLoose);
+  let looseQty = upp > 1 ? Math.max(0, rawLoose) : 0;
   if (upp > 1 && looseQty >= upp) {
     packQty += Math.floor(looseQty / upp);
     looseQty = looseQty % upp;
@@ -58,12 +58,17 @@ export function posCartReducer(state: PosState, action: PosAction): PosState {
       let initialLooseQty: number;
       if (initialUnits && initialUnits > 0) {
         const targetUnits = totalAvailable > 0 ? Math.min(initialUnits, totalAvailable) : initialUnits;
-        initialPackQty = Math.floor(targetUnits / unitsPerPack);
-        initialLooseQty = targetUnits % unitsPerPack;
+        if (unitsPerPack > 1) {
+          initialPackQty = Math.floor(targetUnits / unitsPerPack);
+          initialLooseQty = targetUnits % unitsPerPack;
+        } else {
+          initialPackQty = targetUnits;
+          initialLooseQty = 0;
+        }
       } else {
         // If available stock is less than 1 full pack (partial strip), add loose units instead of exceeding stock
-        initialPackQty = totalAvailable > 0 && totalAvailable < unitsPerPack ? 0 : 1;
-        initialLooseQty = totalAvailable > 0 && totalAvailable < unitsPerPack ? totalAvailable : 0;
+        initialPackQty = unitsPerPack > 1 && totalAvailable > 0 && totalAvailable < unitsPerPack ? 0 : 1;
+        initialLooseQty = unitsPerPack > 1 && totalAvailable > 0 && totalAvailable < unitsPerPack ? totalAvailable : 0;
       }
       const initialQty = initialPackQty * unitsPerPack + initialLooseQty;
 
@@ -78,7 +83,10 @@ export function posCartReducer(state: PosState, action: PosAction): PosState {
         totalAvailableStock: totalAvailable,
         discountBp: defaultDisc, gstRateBp: medicine.gstRateBp, rxRequired: medicine.rxRequired,
         schedule: medicine.schedule, needsCompletion: Boolean(medicine.needsCompletion),
-        schemeText, autoFefo: medicine.needsCompletion ? false : true, availableBatches: allBatches,
+        isProvisional: Boolean(batch.isProvisional),
+        dosageForm: medicine.dosageForm ?? null,
+        packSize: medicine.packSize ?? null,
+        schemeText, autoFefo: batch.isProvisional ? false : true, availableBatches: allBatches,
       };
       return { ...state, cart: [newLine, ...state.cart] };
     }
@@ -119,7 +127,8 @@ export function posCartReducer(state: PosState, action: PosAction): PosState {
         cart: state.cart.map((line) => line.batchId !== oldBatchId ? line : {
           ...line, batchId: newBatch.id, batchNo: newBatch.batchNo, expiryDate: newBatch.expiryDate,
           mrp: newBatch.mrp, saleRate: newBatch.saleRate ?? newBatch.mrp, qtyOnHand: newBatch.qtyOnHand,
-          autoFefo: !isOverride, overrideBatch: isOverride, overrideReason: reason,
+          isProvisional: Boolean(newBatch.isProvisional),
+          autoFefo: newBatch.isProvisional ? false : !isOverride, overrideBatch: isOverride, overrideReason: reason,
         }),
       };
     }

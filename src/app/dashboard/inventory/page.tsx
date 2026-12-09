@@ -4,6 +4,7 @@ import {
   getCategories,
   getManufacturers,
   getStoreStockTotalsByMedicine,
+  getStoreOwedQuantitiesByMedicine,
   getTenantSaltSuggestions,
   type MedicinePackFilter,
   type MedicineStatusFilter,
@@ -78,10 +79,14 @@ export default async function InventoryPage({
     singleUnitActiveCount: singleUnitCount,
   } = counts;
 
-  const stockTotals =
-    items.length > 0
-      ? await getStoreStockTotalsByMedicine(items.map((i) => i.medicine.id))
-      : {};
+  const medIds = items.map((i) => i.medicine.id);
+  const [stockTotals, owedQuantities] =
+    medIds.length > 0
+      ? await Promise.all([
+          getStoreStockTotalsByMedicine(medIds),
+          getStoreOwedQuantitiesByMedicine(medIds),
+        ])
+      : [{}, {}];
   const rxCount = items.filter((i) => i.medicine.rxRequired).length;
 
   const bulkItems = items.map((i) => ({
@@ -214,6 +219,15 @@ export default async function InventoryPage({
                               title="Added during POS billing — click to complete details"
                             >
                               Incomplete
+                            </Link>
+                          )}
+                          {(owedQuantities[medicine.id] ?? 0) > 0 && (
+                            <Link
+                              href="/dashboard/inventory/pending-details"
+                              className="badge !h-[18px] !px-1.5 !text-[10px] font-mono font-semibold bg-sky-100 text-sky-800 border border-sky-300"
+                              title="Units sold before stock was entered in this store — will deduct on next stock entry unless written off"
+                            >
+                              Owed {owedQuantities[medicine.id]}
                             </Link>
                           )}
                           {medicine.schedule && medicine.schedule !== "none" && (

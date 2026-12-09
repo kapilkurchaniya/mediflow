@@ -92,31 +92,87 @@ describe("Provisional masters pure helpers & validation", () => {
     it("applies defaults and accepts valid input", () => {
       const parsed = CreateProvisionalPosItemInputSchema.parse({
         name: "  New Relief Tab  ",
+        dosageForm: "tablet",
+        packSize: "10 tablets",
+        packUnit: "strip",
+        unitsPerPack: 10,
         salePricePaise: 5000,
       });
       expect(parsed).toMatchObject({
         name: "New Relief Tab",
+        dosageForm: "tablet",
+        packSize: "10 tablets",
         packUnit: "strip",
-        unitsPerPack: 1,
+        unitsPerPack: 10,
         salePricePaise: 5000,
         gstRateBp: 500,
         schedule: "none",
       });
     });
 
+    it("rejects invalid dosage form and enforces unitsPerPack = 1 for fixed forms", () => {
+      expect(
+        CreateProvisionalPosItemInputSchema.safeParse({
+          name: "Unknown Form Item",
+          dosageForm: "elixir",
+          salePricePaise: 5000,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        CreateProvisionalPosItemInputSchema.safeParse({
+          name: "Cough Syrup",
+          dosageForm: "syrup",
+          unitsPerPack: 10,
+          salePricePaise: 12000,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        CreateProvisionalPosItemInputSchema.safeParse({
+          name: "Cough Syrup",
+          dosageForm: "syrup",
+          unitsPerPack: 1,
+          salePricePaise: 12000,
+        }).success,
+      ).toBe(true);
+
+      expect(
+        CreateProvisionalPosItemInputSchema.safeParse({
+          name: "Skin Cream",
+          dosageForm: "ointment",
+          unitsPerPack: 2,
+          salePricePaise: 8500,
+        }).success,
+      ).toBe(false);
+    });
+
     it("rejects non-positive, non-integer, out-of-range, invalid GST, and sale > MRP", () => {
       expect(
-        CreateProvisionalPosItemInputSchema.safeParse({ name: "X", salePricePaise: 0 }).success,
-      ).toBe(false);
-      expect(
-        CreateProvisionalPosItemInputSchema.safeParse({ name: "X", salePricePaise: -100 }).success,
-      ).toBe(false);
-      expect(
-        CreateProvisionalPosItemInputSchema.safeParse({ name: "X", salePricePaise: 125.5 }).success,
+        CreateProvisionalPosItemInputSchema.safeParse({
+          name: "X",
+          dosageForm: "tablet",
+          salePricePaise: 0,
+        }).success,
       ).toBe(false);
       expect(
         CreateProvisionalPosItemInputSchema.safeParse({
           name: "X",
+          dosageForm: "tablet",
+          salePricePaise: -100,
+        }).success,
+      ).toBe(false);
+      expect(
+        CreateProvisionalPosItemInputSchema.safeParse({
+          name: "X",
+          dosageForm: "tablet",
+          salePricePaise: 125.5,
+        }).success,
+      ).toBe(false);
+      expect(
+        CreateProvisionalPosItemInputSchema.safeParse({
+          name: "X",
+          dosageForm: "tablet",
           salePricePaise: 5000,
           mrpPaise: 4500,
         }).success,
@@ -124,6 +180,7 @@ describe("Provisional masters pure helpers & validation", () => {
       expect(
         CreateProvisionalPosItemInputSchema.safeParse({
           name: "X",
+          dosageForm: "tablet",
           salePricePaise: 5000,
           unitsPerPack: 1.5,
         }).success,
@@ -131,6 +188,7 @@ describe("Provisional masters pure helpers & validation", () => {
       expect(
         CreateProvisionalPosItemInputSchema.safeParse({
           name: "X",
+          dosageForm: "tablet",
           salePricePaise: 5000,
           gstRateBp: 1000,
         }).success,
@@ -142,6 +200,8 @@ describe("Provisional masters pure helpers & validation", () => {
     const validBase = {
       medicineId: "11111111-1111-4111-8111-111111111111",
       name: "Dolo 650",
+      dosageForm: "tablet" as const,
+      packSize: "15 tablets",
       hsn: "30049099",
       packUnit: "strip",
       unitsPerPack: 15,
@@ -149,11 +209,9 @@ describe("Provisional masters pure helpers & validation", () => {
       schedule: "none" as const,
       mrpPaise: 3500,
       salePricePaise: 3200,
-      batchNo: "DL650A",
-      expiryDate: "2028-08-31",
     };
 
-    it("validates HSN (4-8 digits), batchNo, expiryDate, and sale <= MRP", () => {
+    it("validates HSN (4-8 digits), dosageForm, fixed unitsPerPack, and sale <= MRP", () => {
       expect(CompleteProvisionalMedicineInputSchema.safeParse(validBase).success).toBe(true);
       expect(
         CompleteProvisionalMedicineInputSchema.safeParse({ ...validBase, hsn: "3004" }).success,
@@ -165,12 +223,21 @@ describe("Provisional masters pure helpers & validation", () => {
         CompleteProvisionalMedicineInputSchema.safeParse({ ...validBase, hsn: "3004A" }).success,
       ).toBe(false);
       expect(
-        CompleteProvisionalMedicineInputSchema.safeParse({ ...validBase, batchNo: "  " }).success,
+        CompleteProvisionalMedicineInputSchema.safeParse({
+          ...validBase,
+          dosageForm: "drops",
+          packUnit: "bottle",
+          unitsPerPack: 5,
+        }).success,
       ).toBe(false);
       expect(
-        CompleteProvisionalMedicineInputSchema.safeParse({ ...validBase, expiryDate: "2028-02-30" })
-          .success,
-      ).toBe(false);
+        CompleteProvisionalMedicineInputSchema.safeParse({
+          ...validBase,
+          dosageForm: "drops",
+          packUnit: "bottle",
+          unitsPerPack: 1,
+        }).success,
+      ).toBe(true);
       expect(
         CompleteProvisionalMedicineInputSchema.safeParse({
           ...validBase,

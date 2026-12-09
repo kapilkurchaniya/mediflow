@@ -1,5 +1,5 @@
 {
-  "id": "a6082a55-6f10-4106-855c-888435f0f93f",
+  "id": "dfea1af6-d411-4fc8-93ba-1b228afcb5c6",
   "prevId": "ba98e3ef-f3b5-4636-90c3-a04275ae9465",
   "version": "7",
   "dialect": "postgresql",
@@ -2739,6 +2739,13 @@
           "notNull": true,
           "default": 0
         },
+        "is_provisional": {
+          "name": "is_provisional",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -2915,6 +2922,28 @@
           ],
           "isUnique": false,
           "where": "\"batches\".\"qty_on_hand\" > 0",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "batches_store_med_provisional_idx": {
+          "name": "batches_store_med_provisional_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "medicine_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"batches\".\"is_provisional\" = true",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -231,7 +231,7 @@ export async function resumeHeldSale(tx: Tx, ctx: AuthCtx, heldSaleId: string): 
     const neededBaseUnits = item.packQty * item.unitsPerPack + item.looseQty;
     const availableQty = batch?.qtyOnHand ?? 0;
     const isExpired = !batch || batch.expiryDate <= todayStr || batch.status !== "active";
-    const isProvisional = Boolean(row?.needsCompletion);
+    const isProvisional = Boolean(batch?.isProvisional);
     const isShortage = !isExpired && !isProvisional && availableQty < neededBaseUnits;
     const currentRate = batch && batch.saleRate > 0 ? batch.saleRate : (batch?.mrp ?? item.rate);
     const priceChanged = Boolean(batch && currentRate !== item.rate);
@@ -250,6 +250,7 @@ export async function resumeHeldSale(tx: Tx, ctx: AuthCtx, heldSaleId: string): 
       rxRequired: row?.rxRequired ?? null,
       schedule: row?.schedule ?? null,
       needsCompletion: row?.needsCompletion ?? null,
+      isProvisional,
     });
   }
 

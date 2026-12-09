@@ -129,8 +129,8 @@ export async function allocateFefoBatches(
       throw new DomainError("INVALID_QUANTITY", `Quantity for ${medicine.name} must be greater than zero.`);
     }
 
-    // 3. Allocation Strategy (provisional items with an explicit batchId never run auto-FEFO)
-    const isAutoFefo = medicine.needsCompletion && explicitBatch ? false : Boolean(line.autoFefo || !line.batchId);
+    // 3. Allocation Strategy (provisional batches with an explicit batchId never run auto-FEFO)
+    const isAutoFefo = explicitBatch?.isProvisional ? false : Boolean(line.autoFefo || !line.batchId);
 
     if (!isAutoFefo && explicitBatch) {
       // ── Explicit Manual Selection (Single Batch) ───────────────────────────────────
@@ -143,9 +143,9 @@ export async function allocateFefoBatches(
 
       const previouslyAllocated = allocatedStockMap.get(explicitBatch.id) ?? 0;
       const available = explicitBatch.qtyOnHand - previouslyAllocated;
-      const allowProvisionalShortfall = Boolean(medicine.needsCompletion);
+      const allowProvisionalNegative = Boolean(explicitBatch.isProvisional);
 
-      if (available < baseQty && !options.allowNegativeStock && !allowProvisionalShortfall) {
+      if (available < baseQty && !options.allowNegativeStock && !allowProvisionalNegative) {
         throw new DomainError("INSUFFICIENT_STOCK", `Insufficient stock for ${medicine.name}. Available: ${available}`);
       }
 

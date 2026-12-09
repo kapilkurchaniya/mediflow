@@ -336,7 +336,10 @@ test.describe("POS Counter E2E Smoke & Hardening Tests", () => {
     const billNewDialog = page.getByRole("dialog", { name: /Bill a new item/i });
     await expect(billNewDialog).toBeVisible({ timeout: 5000 });
 
-    await billNewDialog.getByLabel(/Selling Price/i).fill("45.00");
+    // Pick Syrup/Suspension and check price label updates to bottle
+    await billNewDialog.getByLabel(/Form/i).selectOption("syrup");
+    await expect(billNewDialog.getByText(/Selling price per bottle/i)).toBeVisible();
+    await billNewDialog.getByLabel(/Selling price per bottle/i).fill("45.00");
     await billNewDialog.getByRole("button", { name: /Add & Bill Item/i }).click();
     await expect(billNewDialog).not.toBeVisible({ timeout: 10000 });
 

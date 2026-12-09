@@ -1,24 +1,56 @@
 import { toPaise } from "@/lib/money";
+import {
+  DOSAGE_FORMS,
+  defaultsForDosageForm,
+  isDosageForm,
+  type DosageForm,
+} from "@/lib/packaging";
 import { DEFAULT_GST_RATE_BP, isValidGstRateBp } from "@/lib/regulatory";
 
 export const PACK_UNIT_OPTIONS = [
   "strip",
   "bottle",
+  "pack",
+  "box",
   "vial",
   "tube",
-  "box",
-  "sachet",
-  "ampoule",
-  "piece",
 ] as const;
 
 export const PROVISIONAL_SCHEDULE_VALUES = ["none", "G", "H", "H1", "X", "narcotic"] as const;
 export type ProvisionalScheduleValue = (typeof PROVISIONAL_SCHEDULE_VALUES)[number];
 
+export type ProvisionalSettlementChoice = "deduct_later" | "write_off";
+
 export function defaultLooseUnitForPack(packUnit: string): string {
   const norm = packUnit.trim().toLowerCase();
   if (norm === "strip") return "tablet";
-  return "unit";
+  if (norm === "box") return "sachet";
+  return "piece";
+}
+
+export function formatOwedQtySummary(
+  owedBaseUnits: number,
+  unitsPerPack: number,
+  packUnit: string,
+  looseUnit: string,
+): string {
+  const total = Math.max(0, Math.trunc(owedBaseUnits));
+  const upp = Math.max(1, Math.trunc(unitsPerPack || 1));
+  const pUnit = (packUnit || "pack").trim().toLowerCase();
+  const lUnit = (looseUnit || "unit").trim().toLowerCase();
+  const plural = (unit: string, count: number) => (count === 1 ? unit : `${unit}s`);
+
+  if (upp <= 1) {
+    return `${total} ${plural(pUnit, total)}`;
+  }
+
+  const packs = Math.floor(total / upp);
+  const loose = total % upp;
+  const parts: string[] = [];
+  if (packs > 0) parts.push(`${packs} ${plural(pUnit, packs)}`);
+  if (loose > 0) parts.push(`${loose} ${plural(lUnit, loose)}`);
+  if (parts.length === 0) return `0 ${plural(lUnit, 0)}`;
+  return `${parts.join(" + ")} (${total} ${plural(lUnit, total)})`;
 }
 
 /**
@@ -44,7 +76,8 @@ export function isValidExpiryIsoDate(value: string): boolean {
 
 export interface NewPosItemFormValues {
   name: string;
-  packUnit: string;
+  dosageForm: DosageForm | string;
+  packSize: string;
   unitsPerPack: string;
   salePriceRupees: string;
   mrpRupees: string;
@@ -58,6 +91,8 @@ export function validateNewPosItemFields(values: NewPosItemFormValues):
       ok: true;
       data: {
         name: string;
+        dosageForm: DosageForm;
+        packSize: string | null;
         packUnit: string;
         looseUnit: string;
         unitsPerPack: number;
@@ -72,15 +107,25 @@ export function validateNewPosItemFields(values: NewPosItemFormValues):
   const name = values.name.trim();
   if (!name) return { ok: false, error: "Medicine name is required." };
 
-  const packUnit = values.packUnit.trim().toLowerCase() || "strip";
-  const upp = Number(values.unitsPerPack);
+  if (!isDosageForm(values.dosageForm)) {
+    return {
+      ok: false,
+      error: `Select a valid form (${DOSAGE_FORMS.join(", ")}).`,
+    };
+  }
+
+  const formDefaults = defaultsForDosageForm(values.dosageForm);
+  const upp = formDefaults.editableUnitsPerPack ? Number(values.unitsPerPack) : 1;
   if (!Number.isInteger(upp) || upp < 1 || upp > 10_000) {
-    return { ok: false, error: "Units per pack must be a whole number of at least 1." };
+    return { ok: false, error: `${formDefaults.unitsPerPackLabel} must be a whole number of at least 1.` };
   }
 
   const salePaise = parseRupeesInputToPaise(values.salePriceRupees);
   if (salePaise === null || Number.isNaN(salePaise) || salePaise <= 0) {
-    return { ok: false, error: "Selling price per pack must be greater than ₹0." };
+    return {
+      ok: false,
+      error: `Selling price per ${formDefaults.packUnit} must be greater than ₹0.`,
+    };
   }
 
   const parsedMrp = parseRupeesInputToPaise(values.mrpRupees);
@@ -106,8 +151,10 @@ export function validateNewPosItemFields(values: NewPosItemFormValues):
     ok: true,
     data: {
       name,
-      packUnit,
-      looseUnit: defaultLooseUnitForPack(packUnit),
+      dosageForm: formDefaults.value,
+      packSize: values.packSize.trim() || null,
+      packUnit: formDefaults.packUnit,
+      looseUnit: formDefaults.looseUnit,
       unitsPerPack: upp,
       salePricePaise: salePaise,
       mrpPaise,
@@ -120,6 +167,8 @@ export function validateNewPosItemFields(values: NewPosItemFormValues):
 
 export interface MedicineCompletionFormValues {
   name: string;
+  dosageForm: DosageForm | string;
+  packSize: string;
   genericName: string;
   composition: string;
   strength: string;
@@ -136,8 +185,7 @@ export interface MedicineCompletionFormValues {
   salePriceRupees: string;
   purchasePriceRupees: string;
   reorderLevel: string;
-  batchNo: string;
-  expiryDate: string;
+  settlementChoice?: ProvisionalSettlementChoice;
 }
 
 export function validateMedicineCompletionFields(values: MedicineCompletionFormValues):
@@ -145,6 +193,8 @@ export function validateMedicineCompletionFields(values: MedicineCompletionFormV
       ok: true;
       data: {
         name: string;
+        dosageForm: DosageForm;
+        packSize: string | null;
         genericName: string | null;
         composition: string | null;
         strength: string | null;
@@ -161,13 +211,17 @@ export function validateMedicineCompletionFields(values: MedicineCompletionFormV
         salePricePaise: number;
         purchasePricePaise?: number | null;
         reorderLevel: number;
-        batchNo: string;
-        expiryDate: string;
+        settlementChoice: ProvisionalSettlementChoice;
       };
     }
   | { ok: false; error: string } {
   const name = values.name.trim();
   if (!name) return { ok: false, error: "Medicine name is required." };
+
+  if (!isDosageForm(values.dosageForm)) {
+    return { ok: false, error: "Select a valid dosage form." };
+  }
+  const formDefaults = defaultsForDosageForm(values.dosageForm);
 
   const hsn = values.hsn.trim();
   if (!/^\d{4,8}$/.test(hsn)) {
@@ -180,6 +234,12 @@ export function validateMedicineCompletionFields(values: MedicineCompletionFormV
   const upp = Number(values.unitsPerPack);
   if (!Number.isInteger(upp) || upp < 1 || upp > 10_000) {
     return { ok: false, error: "Units per pack must be a whole number of at least 1." };
+  }
+  if (!formDefaults.editableUnitsPerPack && upp !== 1) {
+    return {
+      ok: false,
+      error: `${formDefaults.label} must use 1 unit per ${formDefaults.packUnit}.`,
+    };
   }
 
   if (!isValidGstRateBp(values.gstRateBp)) {
@@ -210,20 +270,12 @@ export function validateMedicineCompletionFields(values: MedicineCompletionFormV
     return { ok: false, error: "Reorder level must be a whole number of 0 or more." };
   }
 
-  const batchNo = values.batchNo.trim().toUpperCase();
-  if (!batchNo) {
-    return { ok: false, error: "Real batch number is required." };
-  }
-
-  const expiryDate = values.expiryDate.trim();
-  if (!isValidExpiryIsoDate(expiryDate)) {
-    return { ok: false, error: "Valid expiry date (YYYY-MM-DD) is required." };
-  }
-
   return {
     ok: true,
     data: {
       name,
+      dosageForm: formDefaults.value,
+      packSize: values.packSize.trim() || null,
       genericName: values.genericName.trim() || null,
       composition: values.composition.trim() || null,
       strength: values.strength.trim() || null,
@@ -240,8 +292,7 @@ export function validateMedicineCompletionFields(values: MedicineCompletionFormV
       salePricePaise: salePaise,
       purchasePricePaise: purchasePaise,
       reorderLevel: reorder,
-      batchNo,
-      expiryDate,
+      settlementChoice: values.settlementChoice ?? "deduct_later",
     },
   };
 }

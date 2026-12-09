@@ -107,7 +107,7 @@ export function RetailPosTerminal() {
 
   const hasStockShortage = useMemo(() => {
     return state.cart.some((line) => {
-      if (line.needsCompletion) return false;
+      if (line.needsCompletion || line.isProvisional) return false;
       const upp = Math.max(1, line.unitsPerPack ?? 1);
       const requested = line.packQty * upp + line.looseQty;
       const available = line.autoFefo ? (line.totalAvailableStock ?? line.qtyOnHand) : line.qtyOnHand;
@@ -398,9 +398,12 @@ export function RetailPosTerminal() {
         } else if (provMeds.length > 0 || provDoc) {
           const enrichedMeds: ProvisionalMedicineCompletionItem[] = provMeds.map((pm) => {
             const line = cartSnapshot.find((c) => c.medicineId === pm.id);
+            const postSaleOwed = line?.isProvisional ? Math.max(0, -(line.qtyOnHand - line.qty)) : 0;
             return {
               id: pm.id,
               name: pm.name,
+              dosageForm: line?.dosageForm ?? null,
+              packSize: line?.packSize ?? null,
               packUnit: line?.packUnit ?? "strip",
               looseUnit: line?.looseUnit ?? "tablet",
               unitsPerPack: line?.unitsPerPack ?? 1,
@@ -409,9 +412,8 @@ export function RetailPosTerminal() {
               rxRequired: line?.rxRequired ?? false,
               mrp: line?.mrp ?? null,
               salePrice: line?.saleRate ?? line?.mrp ?? null,
-              batch: line
-                ? { id: line.batchId, batchNo: line.batchNo, expiryDate: line.expiryDate }
-                : null,
+              owedQty: postSaleOwed,
+              hasSales: Boolean(line),
             };
           });
           const enrichedDoc: ProvisionalDoctorCompletionItem | null = provDoc

@@ -23,6 +23,7 @@ export default async function PendingDetailsPage() {
   return (
     <PendingDetailsClient
       initialMedicines={pending.medicines}
+      initialOwedMedicines={pending.owedMedicines}
       initialDoctors={pending.doctors}
       manufacturers={manufacturers.map((m) => ({ id: m.id, name: m.name }))}
       canManageMedicines={canManageMedicines}
