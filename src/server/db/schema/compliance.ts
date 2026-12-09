@@ -32,6 +32,7 @@ export const doctors = pgTable(
     email: text("email"),
     address: text("address"),
     isActive: boolean("is_active").notNull().default(true),
+    needsCompletion: boolean("needs_completion").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -39,6 +40,7 @@ export const doctors = pgTable(
     uniqueIndex("doctors_tenant_reg_uq").on(t.tenantId, sql`lower(${t.regNo})`),
     index("doctors_tenant_name_idx").on(t.tenantId, sql`lower(${t.name})`),
     index("doctors_tenant_updated_idx").on(t.tenantId, t.updatedAt, t.id),
+    index("doctors_tenant_needs_completion_idx").on(t.tenantId).where(sql`${t.needsCompletion} = true`),
   ],
 );
 

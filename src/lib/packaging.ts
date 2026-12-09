@@ -11,6 +11,149 @@ export type PackUnit = "strip" | "bottle" | "pack" | "box" | "vial" | "tube";
 export type LooseUnit = "tablet" | "capsule" | "piece" | "ml" | "sachet";
 export type QtyMode = "packs" | "loose";
 
+export const DOSAGE_FORMS = [
+  "tablet",
+  "capsule",
+  "syrup",
+  "drops",
+  "ointment",
+  "injection",
+  "inhaler",
+  "sachet",
+  "other",
+] as const;
+
+export type DosageForm = (typeof DOSAGE_FORMS)[number];
+
+export interface DosageFormDefaults {
+  value: DosageForm;
+  label: string;
+  packUnit: PackUnit;
+  looseUnit: LooseUnit;
+  defaultUnitsPerPack: number;
+  editableUnitsPerPack: boolean;
+  unitsPerPackLabel: string;
+  packSizePlaceholder: string;
+}
+
+const DOSAGE_FORM_DEFAULTS_MAP: Record<DosageForm, DosageFormDefaults> = {
+  tablet: {
+    value: "tablet",
+    label: "Tablet",
+    packUnit: "strip",
+    looseUnit: "tablet",
+    defaultUnitsPerPack: 10,
+    editableUnitsPerPack: true,
+    unitsPerPackLabel: "Tablets per strip",
+    packSizePlaceholder: "e.g. 10 tablets",
+  },
+  capsule: {
+    value: "capsule",
+    label: "Capsule",
+    packUnit: "strip",
+    looseUnit: "capsule",
+    defaultUnitsPerPack: 10,
+    editableUnitsPerPack: true,
+    unitsPerPackLabel: "Capsules per strip",
+    packSizePlaceholder: "e.g. 10 capsules",
+  },
+  syrup: {
+    value: "syrup",
+    label: "Syrup/Suspension",
+    packUnit: "bottle",
+    looseUnit: "piece",
+    defaultUnitsPerPack: 1,
+    editableUnitsPerPack: false,
+    unitsPerPackLabel: "Units per bottle",
+    packSizePlaceholder: "e.g. 100 ml",
+  },
+  drops: {
+    value: "drops",
+    label: "Drops",
+    packUnit: "bottle",
+    looseUnit: "piece",
+    defaultUnitsPerPack: 1,
+    editableUnitsPerPack: false,
+    unitsPerPackLabel: "Units per bottle",
+    packSizePlaceholder: "e.g. 10 ml",
+  },
+  ointment: {
+    value: "ointment",
+    label: "Ointment/Cream/Gel",
+    packUnit: "tube",
+    looseUnit: "piece",
+    defaultUnitsPerPack: 1,
+    editableUnitsPerPack: false,
+    unitsPerPackLabel: "Units per tube",
+    packSizePlaceholder: "e.g. 15 g",
+  },
+  injection: {
+    value: "injection",
+    label: "Injection",
+    packUnit: "vial",
+    looseUnit: "piece",
+    defaultUnitsPerPack: 1,
+    editableUnitsPerPack: false,
+    unitsPerPackLabel: "Units per vial",
+    packSizePlaceholder: "e.g. 2 ml vial",
+  },
+  inhaler: {
+    value: "inhaler",
+    label: "Inhaler/Spray",
+    packUnit: "pack",
+    looseUnit: "piece",
+    defaultUnitsPerPack: 1,
+    editableUnitsPerPack: false,
+    unitsPerPackLabel: "Units per pack",
+    packSizePlaceholder: "e.g. 200 mdi",
+  },
+  sachet: {
+    value: "sachet",
+    label: "Sachet/Powder",
+    packUnit: "box",
+    looseUnit: "sachet",
+    defaultUnitsPerPack: 1,
+    editableUnitsPerPack: true,
+    unitsPerPackLabel: "Sachets per box",
+    packSizePlaceholder: "e.g. 5 g sachet",
+  },
+  other: {
+    value: "other",
+    label: "Other",
+    packUnit: "pack",
+    looseUnit: "piece",
+    defaultUnitsPerPack: 1,
+    editableUnitsPerPack: false,
+    unitsPerPackLabel: "Units per pack",
+    packSizePlaceholder: "e.g. 1 pack",
+  },
+};
+
+export const DOSAGE_FORM_OPTIONS: readonly DosageFormDefaults[] = DOSAGE_FORMS.map(
+  (f) => DOSAGE_FORM_DEFAULTS_MAP[f],
+);
+
+export function isDosageForm(value: string | null | undefined): value is DosageForm {
+  if (!value) return false;
+  return Object.prototype.hasOwnProperty.call(
+    DOSAGE_FORM_DEFAULTS_MAP,
+    value.trim().toLowerCase(),
+  );
+}
+
+/**
+ * Returns default pack/loose units and units-per-pack editability for a dosage form.
+ */
+export function defaultsForDosageForm(
+  form: DosageForm | string | null | undefined,
+): DosageFormDefaults {
+  const normalized = (form || "").trim().toLowerCase();
+  if (isDosageForm(normalized)) {
+    return DOSAGE_FORM_DEFAULTS_MAP[normalized];
+  }
+  return DOSAGE_FORM_DEFAULTS_MAP.other;
+}
+
 export interface ParsePackagingInput {
   packRaw?: string | null;
   medicineName?: string | null;

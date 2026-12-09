@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  DOSAGE_FORMS,
+  defaultsForDosageForm,
   parsePackaging,
   parsePackAndLooseQty,
   computeBaseUnitCost,
@@ -145,6 +147,48 @@ describe("Indian Pharma Packaging Utility", () => {
         packMismatch: true,
         suggestCatalogUpdate: false,
       });
+    });
+  });
+
+  describe("defaultsForDosageForm", () => {
+    it("covers all 9 required dosage forms with canonical pack/loose defaults and editability", () => {
+      expect(DOSAGE_FORMS).toHaveLength(9);
+
+      expect(defaultsForDosageForm("tablet")).toMatchObject({
+        packUnit: "strip",
+        looseUnit: "tablet",
+        defaultUnitsPerPack: 10,
+        editableUnitsPerPack: true,
+        unitsPerPackLabel: "Tablets per strip",
+      });
+      expect(defaultsForDosageForm("capsule")).toMatchObject({
+        packUnit: "strip",
+        looseUnit: "capsule",
+        defaultUnitsPerPack: 10,
+        editableUnitsPerPack: true,
+      });
+      expect(defaultsForDosageForm("sachet")).toMatchObject({
+        packUnit: "box",
+        looseUnit: "sachet",
+        defaultUnitsPerPack: 1,
+        editableUnitsPerPack: true,
+      });
+
+      for (const [form, packUnit] of [
+        ["syrup", "bottle"],
+        ["drops", "bottle"],
+        ["ointment", "tube"],
+        ["injection", "vial"],
+        ["inhaler", "pack"],
+        ["other", "pack"],
+      ] as const) {
+        expect(defaultsForDosageForm(form)).toMatchObject({
+          packUnit,
+          looseUnit: "piece",
+          defaultUnitsPerPack: 1,
+          editableUnitsPerPack: false,
+        });
+      }
     });
   });
 });

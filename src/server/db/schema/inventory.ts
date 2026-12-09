@@ -35,6 +35,7 @@ export const batches = pgTable(
     saleRate: money("sale_rate"),
     supplierId: uuid("supplier_id").references(() => suppliers.id),
     qtyOnHand: integer("qty_on_hand").notNull().default(0),
+    isProvisional: boolean("is_provisional").notNull().default(false),
     status: text("status").notNull().default("active"), // active | hold
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -48,6 +49,9 @@ export const batches = pgTable(
     index("batches_store_med_active_idx")
       .on(t.storeId, t.medicineId, t.expiryDate, t.id)
       .where(sql`${t.qtyOnHand} > 0`),
+    index("batches_store_med_provisional_idx")
+      .on(t.storeId, t.medicineId)
+      .where(sql`${t.isProvisional} = true`),
     index("batches_tenant_store_expiry_active_idx")
       .on(t.tenantId, t.storeId, t.expiryDate)
       .where(sql`${t.qtyOnHand} > 0`),

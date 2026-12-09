@@ -24,6 +24,7 @@ export interface SearchResultBatch {
   batchNo: string;
   expiryDate: string;
   qtyOnHand: number;
+  isProvisional?: boolean;
   mrp: number;
   saleRate?: number;
 }
@@ -32,6 +33,8 @@ export interface SearchResultMedicine {
   id: string;
   name: string;
   genericName?: string | null;
+  dosageForm?: string | null;
+  packSize?: string | null;
   gstRateBp: number;
   rxRequired?: boolean | null;
   schedule?: string | null;
@@ -41,6 +44,7 @@ export interface SearchResultMedicine {
   unitsPerPack?: number;
   packUnit?: string;
   looseUnit?: string;
+  needsCompletion?: boolean;
 }
 
 export interface SearchResult {
@@ -132,7 +136,14 @@ export interface PosDataSource {
     paymentsInput?: SalePayment[];
     heldSaleId?: string;
     redeemPoints?: number;
-  }): Promise<{ saleId?: string; invoiceNo?: string; changeDue?: number; error?: string }>;
+  }): Promise<{
+    saleId?: string;
+    invoiceNo?: string;
+    changeDue?: number;
+    provisionalMedicines?: Array<{ id: string; name: string }>;
+    provisionalDoctor?: { id: string; name: string; regNo: string } | null;
+    error?: string;
+  }>;
 }
 
 const POS_SEARCH_LIMIT = 25;
@@ -347,7 +358,9 @@ export function mapHeldItemsToCartLines(items: ResumeHeldSaleResult["revalidatio
       gstRateBp: it.gstRateBp,
       rxRequired: it.rxRequired ?? null,
       schedule: it.schedule ?? null,
-      autoFefo: Boolean(it.isAutoFefo),
+      needsCompletion: Boolean(it.needsCompletion),
+      isProvisional: Boolean(it.isProvisional),
+      autoFefo: it.isProvisional ? false : Boolean(it.isAutoFefo),
     };
   });
 }

@@ -47,6 +47,7 @@ interface RawBatchJson {
   saleRate: number;
   supplierId: string | null;
   qtyOnHand: number;
+  isProvisional: boolean;
   status: string;
   createdAt: string;
   updatedAt: string;
@@ -68,6 +69,7 @@ interface RawSearchRow {
   manufacturer_id: string | null;
   category_id: string | null;
   target_segment: string | null;
+  needs_completion: boolean;
   barcode: string | null;
   hsn: string | null;
   gst_rate_bp: number;
@@ -121,6 +123,8 @@ export async function searchPosMedicines(
         m.loose_unit,
         m.manufacturer_id,
         m.category_id,
+        m.target_segment,
+        m.needs_completion,
         m.barcode,
         m.hsn,
         m.gst_rate_bp,
@@ -183,18 +187,35 @@ export async function searchPosMedicines(
           'saleRate', b.sale_rate,
           'supplierId', b.supplier_id,
           'qtyOnHand', b.qty_on_hand,
+          'isProvisional', b.is_provisional,
           'status', b.status,
           'createdAt', b.created_at,
           'updatedAt', b.updated_at
         )
-        ORDER BY b.expiry_date ASC, b.id ASC
+        ORDER BY (b.qty_on_hand > 0) DESC, b.expiry_date ASC, b.id ASC
       ) AS batches
       FROM batches b
-      WHERE b.store_id = ${ctx.storeId}
+      WHERE b.tenant_id = ${ctx.tenantId}
+        AND b.store_id = ${ctx.storeId}
         AND b.medicine_id = matched.id
         AND b.status = 'active'
-        AND b.qty_on_hand > 0
         AND b.expiry_date > ${todayStr}
+        AND (
+          (b.is_provisional = false AND b.qty_on_hand > 0)
+          OR (
+            b.is_provisional = true
+            AND NOT EXISTS (
+              SELECT 1 FROM batches nb
+              WHERE nb.tenant_id = ${ctx.tenantId}
+                AND nb.store_id = ${ctx.storeId}
+                AND nb.medicine_id = matched.id
+                AND nb.is_provisional = false
+                AND nb.status = 'active'
+                AND nb.expiry_date > ${todayStr}
+                AND nb.qty_on_hand > 0
+            )
+          )
+        )
     ) b_agg ON true
     ORDER BY (b_agg.batches IS NOT NULL) DESC, matched.rank ASC, matched.name ASC
   `);
@@ -221,6 +242,7 @@ export async function searchPosMedicines(
       saleRate: Number(b.saleRate ?? 0),
       supplierId: b.supplierId ?? null,
       qtyOnHand: Number(b.qtyOnHand),
+      isProvisional: Boolean(b.isProvisional),
       status: b.status,
       createdAt: new Date(b.createdAt),
       updatedAt: new Date(b.updatedAt),
@@ -254,6 +276,7 @@ export async function searchPosMedicines(
         reorderLevel: Number(row.reorder_level),
         maxStock: Number(row.max_stock),
         isActive: Boolean(row.is_active),
+        needsCompletion: Boolean(row.needs_completion),
         createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
         updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at),
         rackCode: row.rack_code ?? null,

@@ -262,13 +262,13 @@ Log in as each role, count the sidebar links (not the logo), and press **Ctrl+K*
 
 | Role | Links | Settings link |
 |---|---|---|
-| owner | **35** | yes |
-| manager | 33 | no |
-| pharmacist | 17 | no |
-| cashier | **13** | no |
-| purchase_manager | 14 | no |
-| accountant | 24 | no |
-| auditor | 24 | no |
+| owner | **67** | yes |
+| manager | 61 | no |
+| pharmacist | 26 | no |
+| cashier | **21** | no |
+| purchase_manager | 26 | no |
+| accountant | 47 | no |
+| auditor | 45 | no |
 
 Expect: counts match. The cashier's palette has **no** *Record purchase*; the owner's does. Accountant and auditor see *GST & Tax* and *Finance* but no *New bill*.
 
@@ -518,6 +518,30 @@ Steps and expect:
 9. **Lists.** On **Sales & invoices** press `↓` twice, `F10`. • The thermal reprint of the selected bill opens. On a report, `Alt+P` exports (or prints) and `F10` focuses the search/filter.
 10. **Purchase entry.** On **New purchase** press `F2`. • A line is added with the cursor in it; `Enter` walks the fields and never posts the purchase. `Ctrl+O` opens the import window.
 
+### POS-18 · Bill an unknown item on the fly & owed stock tracking (click & Enter on zero results) ✅
+Role: cashier (or any role with `sale.create`).
+1. Online on `/dashboard/sales/pos`, search for an unregistered name `ZyroTemp 500` (≥ 2 chars) that returns zero results. Confirm the button shows **Add "ZyroTemp 500" as new item** with the hint **Enter → Bill a new item**.
+2. Click the prompt or press `Enter` to open **Bill a new item**. Change **Form** between **Tablet** (editable *Tablets per strip* defaulting to `10`), **Syrup/Suspension** (*Units per pack* hidden; price label switches to *Selling price per bottle (₹)*), and **Ointment/Cream/Gel** (*per tube*). Pick **Tablet**, enter optional Pack size (`10 tablets`), selling price `₹45`, MRP `₹50`, GST `5%`, schedule `none`, and confirm invalid price (`₹0`, sale > MRP) or non-integer tablets/strip is rejected. Submit.
+3. Confirm the item is added straight to the cart with a sky-blue **NEW** badge, search cache is cleared, loose qty input works only when `unitsPerPack > 1`, and checkout qty `3` completes cleanly.
+4. Repeat with a **Schedule H** provisional item without filling doctor details → confirm checkout is blocked by compliance; add doctor details and complete.
+Expect: `medicines.needs_completion = true` (`dosage_form` and `pack_size` saved), provisional batch `NEW-<YYYYMMDD>-<4 uppercase chars>` has `is_provisional = true` (1-year expiry), and after billing qty `3`, `batches.qty_on_hand` is `-3` with **no** `stock_conflict_cases` created (`stock_movements` has only the `-3` `sale` entry). Returning `1` unit via Sales Return moves `qty_on_hand` back to `-2`.
+
+### POS-19 · Provisional item: billing while owed, reuse, offline disabled & held-bill resume ✅
+Role: cashier.
+1. Search `"ZyroTemp"` again on POS while no real in-stock batch exists (both before and after `needs_completion` is cleared). Confirm the provisional batch appears showing `0 (NEW)` or `Owed N` and bills again cleanly; once real non-provisional stock is received (`qty_on_hand > 0`), search switches to the real batch(es) only.
+2. Open **"Bill a new item"** with `"  zyrotemp 500  "` (different casing/spaces) → confirm only **one** `medicines` row exists in the tenant.
+3. Park a cart containing a provisional item (`F6` / Hold Bill), then resume it (`F7`).
+4. Toggle browser offline (`DevTools → Offline`), search `"UnknownOfflineMed"`.
+Expect: (1) Provisional batch remains billable while owed until real stock exists in the store; (2) duplicate-name submission reuses the existing `needs_completion` medicine; (3) resuming the held bill succeeds with no stock-shortage alert; (4) offline POS disables `"Add \"UnknownOfflineMed\" as new item"` with the hint `"Connect to the internet to add a new item"`.
+
+### POS-20 · Post-bill completion popup & Print receipt navigation (permission-aware) ✅
+1. **Manager / Owner / Pharmacist** (`medicine.manage` + `prescription.approve`): complete a POS sale containing a provisional item and/or a `needs_completion` doctor.
+2. Confirm POS stays on the screen and opens **"Complete details for new entries"** with **"Complete now"** per entry, a **"Print receipt"** button, and **"Not now"** / `Esc`.
+3. Click **"Print receipt"** (or **"Not now"** / `Esc` / close) → confirm it navigates in the same window to `/dashboard/sales/<id>/print` (no new tab, Tauri/WebView2 safe).
+4. On another provisional bill, click **"Complete now"** → finish all remaining entries inline without leaving POS; verify finishing the last completion automatically navigates to `/dashboard/sales/<id>/print`.
+5. **Cashier** (lacks `medicine.manage` and `prescription.approve`): complete a POS sale containing a provisional item.
+Expect: cashier sees the entries read-only with `"Ask a manager to complete these details."` and only the **Close** button; clicking **Close** or pressing `Esc` navigates to `/dashboard/sales/<id>/print`.
+
 ## 8. Suppliers and purchases
 
 ### PUR-1 · Create a supplier ✅
@@ -619,6 +643,22 @@ Look for any delete control on registers or prescriptions. Expect: none.
 `npx vitest run tests/integration/dispensing.test.ts tests/unit/compliance.test.ts tests/integration/create-sale.test.ts -t "prescription|dispens"`
 Expect: pass: when a sale carries a prescription id, dispensed quantity accumulates; status goes `active → partially_dispensed → fully_dispensed`; selling more than prescribed is blocked for H1/X and **nothing is written** (no sale, stock unchanged); an expired prescription is refused; cancelled prescriptions stay in the table.
 🟡 **The POS screen has no prescription picker yet** (A2.7): it only has the free-text *Rx Slip / Ref No*. In the browser a sale does **not** change the prescription's status. To exercise the wiring end to end today, use the automated test above.
+
+### CMP-7 · POS Quick-Add Doctor & auto-created doctor flagging ✅
+1. **Cashier on POS (`sale.create`):** Open **Doctor & Prescription → New Doctor**, enter Name + Reg No (Hospital optional), save. Repeat with the same Reg No (different case).
+2. **Scheduled sale auto-creation:** Type an unregistered Doctor Name + Reg No directly into the Compliance panel on a Schedule H bill and complete the sale.
+Expect: (1) Quick-Add succeeds for cashier (`quickAddDoctorFromPos`), flags `doctors.needs_completion = true`, and returns the existing doctor instead of throwing an error on duplicate Reg No; (2) auto-created doctor in `createSale` step 9b gets `needs_completion = true` and triggers the post-bill popup.
+
+### CMP-8 · Completion forms, startup reminder, owed-stock settlement & Pending details page ✅
+Role: owner/pharmacist (`medicine.manage`, `prescription.approve`), plus purchase manager (`medicine.manage` only) and cashier (neither).
+1. **Inventory → Item master** (`/dashboard/inventory`) and **Compliance → Doctor master** (`/dashboard/compliance/doctors`): confirm `needs_completion = true` rows show an **Incomplete** badge, and medicines with negative provisional balance in the current store show an **Owed N** badge.
+2. **Startup reminder:** Sign in on a fresh browser session (clear `sessionStorage`), land on `/dashboard` or `/dashboard/sales/pos`. Confirm modal `"N items and M doctors were added during billing and still need details"` opens once per session (`Esc` / **Remind me later** dismisses, does not reopen on page refresh in the same tab, and never renders on `/login` or `/onboarding`). Confirm purchase manager sees only items, cashier sees no reminder.
+3. **Pending details page & nav link:** Click **View all** (or **Inventory → Pending item details** at `/dashboard/inventory/pending-details`). Verify both **Incomplete Items** and **Sold before stock was entered** (showing packs + loose units owed in the current store and a **"Don't deduct (write off)"** button).
+4. **Validation, packaging lock & completion:**
+   - Medicine form: edit **Form** / **Pack size**; verify `unitsPerPack` & `packUnit` are editable before any sale is billed and locked read-only once `sale_items` exist (with explanatory note); verify invalid HSN (`123`, `3004A`) or `sale > MRP` is rejected; confirm real batch number/expiry inputs are not shown (`NEW-...` provisional batch stays untouched).
+   - When units were sold before stock entry (`owed > 0`), choose **(a) Deduct them from the next stock I add** (default) or **(b) Don't deduct — the stock I'll enter is what's left on the shelf** (writes off `+N` `provisional_writeoff`).
+   - Receiving real stock via **Purchase GRN**, **Opening Stock**, **Stock Transfer In**, or supplier replacement claim (`claim_replacement`) automatically deducts remaining owed units (`provisional_settlement`, same store only); stocktakes and manual adjustments do **not** settle owed stock. (In Purchase GRN, selecting a medicine with owed qty displays the hint *"N units sold before stock entry will be deducted on save"*.)
+   - Doctor form (and editing on **Compliance → Doctor master**): reject missing `qualification` or missing both `hospital` and `address`. Saving with required fields clears `needs_completion = false`.
 
 ---
 
@@ -966,6 +1006,7 @@ Record these as **known**, not new. Fix and tick when resolved.
 | 10 | Webhook settings placeholder shows the old `mediflow_wa_webhook` | COM-6 | Cosmetic |
 | 11 | The sign-in page's **Forgot password?** link does nothing (`#`), and registration does not enforce a minimum password length (changing a password requires 8+) | AUTH-1, AUTH-7 | No self-service reset; weak passwords possible at registration |
 | 12 | The 25 Oct automated run couldn't use: Racks **Save**, Purchase supplier select, new Scheme listing, Customer name input | INV-3, PUR-2, INV-8, CRM-1 | Probably test-script selectors; confirm by hand |
+| 13 | `sale_items.unit_cost` stays as billed even after purchase price is completed later on a provisional medicine | CMP-8, `sale_items.unit_cost` | Historical COGS on the already-completed sale keeps the provisional cost snapshot |
 
 ---
 
@@ -999,7 +1040,7 @@ npm run typecheck && npm run lint:strict
 | DEV-11 | `npx vitest run tests/unit/permissions.test.ts` | role templates match the counts in RBAC-4 |
 | DEV-12 | `NEXT_TELEMETRY_DISABLED=1 npx next build` | succeeds (needs `DATABASE_URL`; `next start` also needs `APP_ENCRYPTION_KEY` and `CRON_SECRET`) |
 
-### 19.3 What the automated suite covers (30 files)
+### 19.3 What the automated suite covers (201 files, 1578 tests passing)
 | File | Covers |
 |---|---|
 | `unit/money.test.ts`, `invoice-no.test.ts` | paise/bp math, GST split, invoice number format |
@@ -1030,6 +1071,8 @@ npm run typecheck && npm run lint:strict
 | `integration/dispensing.test.ts` | prescription dispensing rules |
 | `integration/gstr1.test.ts` | GSTR-1 payload vs fixture |
 | `integration/purchase-totals.test.ts` | server-side purchase totals, tampering |
+| `unit/provisional-masters.test.ts`, `unit/provisional-ui.test.ts` | provisional batch format, dosage form defaults (`defaultsForDosageForm`), date checks, owed-qty formatting, and client/server validation schemas |
+| `integration/provisional-masters.test.ts` | provisional POS item creation (dosage forms & pack sizes), reuse-by-name, zero/negative provisional search, owed-stock ledger & returns, purchase/opening/replacement settlement, write-off, packaging lock after sales, quick-add/auto-enrolled doctors, completion actions, pending completions RBAC/isolation, and held-bill revalidation |
 
 **When you add an action:** add it to the matching permission test's `CASES`. **When you change behaviour:** update this guide in the same change (the PR template asks for it).
 
@@ -1044,10 +1087,10 @@ Copy this table into your notes and fill the last two columns.
 | AUTH-1…7 | Sign in, register, session, logout, lockout, branch, password | | |
 | RBAC-1…10 | Access, menus, roles, exports, AI, isolation | | |
 | INV-1…9 | Medicines, racks, stock, import, schemes | | |
-| POS-1…15 | Billing counter and sales | | |
+| POS-1…20 | Billing counter and sales | | |
 | PUR-1…5 | Suppliers and purchases | | |
 | CRM-1…8 | Customers, loyalty, reps, orders | | |
-| CMP-1…6 | Prescriptions and registers | | |
+| CMP-1…8 | Prescriptions, doctors, registers, and provisional completions | | |
 | GST-1…8 | GST pages, export, e-invoice, re-rate | | |
 | ACC-1…9 | Accounting, reports, receipts | | |
 | COM-1…6 | WhatsApp, SMS, reminders, jobs, webhook | | |

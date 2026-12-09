@@ -50,6 +50,8 @@ export interface RevalidatedHeldItem extends HeldSaleItem {
   currentRate: number;
   rxRequired?: boolean | null;
   schedule?: string | null;
+  needsCompletion?: boolean | null;
+  isProvisional?: boolean | null;
 }
 
 export interface ResumeHeldSaleResult {

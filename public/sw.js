@@ -11,7 +11,7 @@
  * 4. Navigations to /dashboard/sales/pos fall back to precached /offline.html when offline.
  */
 
-const CACHE_NAME = "mediflow-pos-v1";
+const CACHE_NAME = "mediflow-pos-v2";
 const PRECACHE_ASSETS = [
   "/offline.html",
   "/icons/icon-192.png",

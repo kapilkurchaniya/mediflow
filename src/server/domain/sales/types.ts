@@ -106,4 +106,8 @@ export interface CreateSaleResult {
   changeDue: number;
   /** true when `clientSaleId` matched an earlier sale and nothing new was written. */
   duplicate: boolean;
+  /** Provisional medicines included in this bill that still need master completion. */
+  provisionalMedicines?: Array<{ id: string; name: string }>;
+  /** Doctor on this bill that still needs master completion (if any). */
+  provisionalDoctor?: { id: string; name: string; regNo: string } | null;
 }

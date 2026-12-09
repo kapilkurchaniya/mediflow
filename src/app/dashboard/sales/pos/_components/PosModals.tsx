@@ -63,6 +63,7 @@ export function PosModals(props: PosModalsProps) {
         mrp: c.mrp,
         discountBp: c.discountBp,
         gstRateBp: c.gstRateBp,
+        isAutoFefo: c.autoFefo,
       })),
     });
     if (!res.success) {

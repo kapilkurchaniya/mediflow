@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "../../src/server/db/schema";
+import { loginAsSeededAdmin } from "./helpers/auth";
 
 const testDbUrl =
   process.env.DATABASE_URL ||
@@ -27,18 +28,7 @@ test.afterAll(async () => {
 
 test.describe("POS Counter E2E Smoke & Hardening Tests", () => {
   test.beforeEach(async ({ page }) => {
-    // 1. Visit Login Page
-    await page.goto("/login");
-    await expect(page).toHaveTitle(/MediFlow/i);
-
-    // 2. Perform Authentication
-    await page.fill('input[name="email"]', "admin@apollo.com");
-    await page.fill('input[name="password"]', "admin123");
-    await page.getByRole("button", { name: /sign in/i }).click();
-
-    // 3. Confirm Dashboard Redirection
-    await page.waitForURL("**/dashboard**", { timeout: 15000 });
-    await expect(page.locator("body")).toBeVisible();
+    await loginAsSeededAdmin(page);
   });
 
   test("bills 2 medicines with split payment (Cash + UPI), asserts statutory round-off, and verifies database ledger", async ({
@@ -323,5 +313,53 @@ test.describe("POS Counter E2E Smoke & Hardening Tests", () => {
       await page.keyboard.press("Alt+KeyP");
       await page.waitForURL("**/dashboard/purchases/new", { timeout: 3000 });
     }).toPass({ timeout: 15000 });
+  });
+
+  test("bills an unknown provisional medicine via Enter on zero results, shows NEW badge, and navigates to print after Not now", async ({
+    page,
+  }) => {
+    const uniqueName = `E2E Provisional ${Date.now()}`;
+
+    await page.goto("/dashboard/sales/pos");
+    const searchInput = page.getByPlaceholder(/search medicine/i);
+    await expect(searchInput).toBeVisible({ timeout: 10000 });
+
+    // Search unique unknown medicine and wait for zero-results prompt to settle
+    await searchInput.fill(uniqueName);
+    const addNewPrompt = page.getByRole("button", {
+      name: new RegExp(`Add ["“]${uniqueName}["”] as new item`, "i"),
+    });
+    await expect(addNewPrompt).toBeVisible({ timeout: 10000 });
+
+    // Press Enter after results settle to open "Bill a new item"
+    await searchInput.press("Enter");
+    const billNewDialog = page.getByRole("dialog", { name: /Bill a new item/i });
+    await expect(billNewDialog).toBeVisible({ timeout: 5000 });
+
+    // Pick Syrup/Suspension and check price label updates to bottle
+    await billNewDialog.getByLabel(/Form/i).selectOption("syrup");
+    await expect(billNewDialog.getByText(/Selling price per bottle/i)).toBeVisible();
+    await billNewDialog.getByLabel(/Selling price per bottle/i).fill("45.00");
+    await billNewDialog.getByRole("button", { name: /Add & Bill Item/i }).click();
+    await expect(billNewDialog).not.toBeVisible({ timeout: 10000 });
+
+    // Expect cart line with NEW badge
+    const cartTable = page.locator("table.data-table");
+    const itemRow = cartTable.locator("tr", { hasText: uniqueName });
+    await expect(itemRow).toBeVisible({ timeout: 10000 });
+    await expect(itemRow.getByText("NEW", { exact: true })).toBeVisible();
+
+    // Complete cash payment
+    await page.getByRole("button", { name: /^Cash$/i }).click();
+    await page.getByRole("button", { name: /Finalize Bill/i }).click();
+
+    // Expect post-bill completion dialog, click "Not now", and verify navigation to print page
+    const postBillDialog = page.getByRole("dialog", {
+      name: /Complete details for new entries/i,
+    });
+    await expect(postBillDialog).toBeVisible({ timeout: 20000 });
+    await postBillDialog.getByRole("button", { name: /Not now/i }).click();
+
+    await page.waitForURL(/\/dashboard\/sales\/.+\/print/, { timeout: 15000 });
   });
 });

@@ -28,6 +28,10 @@ const StoreSwitcherDialog = dynamic(
   () => import("@/app/components/StoreSwitcherDialog").then((m) => m.StoreSwitcherDialog),
   { ssr: false }
 );
+const StartupCompletionReminder = dynamic(
+  () => import("@/app/components/provisional").then((m) => m.StartupCompletionReminder),
+  { ssr: false }
+);
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -60,6 +64,8 @@ function DashboardShellContent({
     allowedStores,
     storeSwitcherOpen,
     setStoreSwitcherOpen,
+    userId,
+    tenantId,
   } = useShell();
 
   const isPrintMode = pathname?.endsWith("/print") || pathname?.includes("/print");
@@ -171,6 +177,13 @@ function DashboardShellContent({
           onClose={() => setStoreSwitcherOpen(false)}
         />
       )}
+
+      {/* Startup Reminder for Provisional Items & Doctors (once per browser session) */}
+      <StartupCompletionReminder
+        tenantId={tenantId}
+        userId={userId}
+        permissions={permissions}
+      />
 
       {/* Global Feature Tooltips Layer (controlled via Settings -> Feature Tooltips) */}
       <GlobalTooltipLayer />

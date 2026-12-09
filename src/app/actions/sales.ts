@@ -252,6 +252,8 @@ export async function createSaleInvoice(
       invoiceNo: result.invoiceNo,
       total: result.total,
       changeDue: result.changeDue,
+      provisionalMedicines: result.provisionalMedicines,
+      provisionalDoctor: result.provisionalDoctor,
     };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create sale invoice" };

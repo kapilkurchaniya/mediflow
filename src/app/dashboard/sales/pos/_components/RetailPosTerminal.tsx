@@ -17,12 +17,18 @@ import { getShortcutProfile, useShell } from "@/app/components/ShellContext";
 import { TaxBreakupModal } from "./TaxBreakupModal";
 import { PosHeader } from "./PosHeader";
 import { SearchBar } from "./SearchBar";
+import { BillNewItemModal } from "./BillNewItemModal";
 import { CartTable } from "./CartTable";
 import { CustomerPicker } from "./CustomerPicker";
 import { CompliancePanel } from "./CompliancePanel";
 import { TotalsBar } from "./TotalsBar";
 import { PosModals } from "./PosModals";
 import { MobileTenderBar } from "./MobileTenderBar";
+import {
+  ProvisionalEntriesModal,
+  type ProvisionalDoctorCompletionItem,
+  type ProvisionalMedicineCompletionItem,
+} from "@/app/components/provisional";
 import type { CurrentShiftStats } from "@/server/domain/cash-sessions";
 
 export function RetailPosTerminal() {
@@ -31,7 +37,8 @@ export function RetailPosTerminal() {
   const rxId = searchParams.get("rxId");
   const loadedRxIdRef = useRef<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { currentStore, setStoreSwitcherOpen, collapsed, toggleCollapsed, userId, tenantId } = useShell();
+  const clearSearchRef = useRef<(() => void) | null>(null);
+  const { currentStore, setStoreSwitcherOpen, collapsed, toggleCollapsed, userId, tenantId, permissions } = useShell();
   const cartIdentity = useMemo(() => ({ tenantId, storeId: currentStore?.id, userId }), [tenantId, currentStore?.id, userId]);
   const { state, dispatch, totals, loyaltyDiscountPaise, rxWarning, controlledItems, playSound } = usePosCart(cartIdentity);
 
@@ -62,6 +69,13 @@ export function RetailPosTerminal() {
   const [substituteGeneric, setSubstituteGeneric] = useState<string | null>(null);
   const [promiseMedicine, setPromiseMedicine] = useState<{ id: string; name: string } | null>(null);
   const [isTaxBreakupOpen, setIsTaxBreakupOpen] = useState(false);
+  const [newItemModalQuery, setNewItemModalQuery] = useState<string | null>(null);
+  const [postBillProvisional, setPostBillProvisional] = useState<{
+    saleId: string;
+    invoiceNo?: string;
+    medicines: ProvisionalMedicineCompletionItem[];
+    doctor: ProvisionalDoctorCompletionItem | null;
+  } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [complianceForceOpen, setComplianceForceOpen] = useState(false);
@@ -93,6 +107,7 @@ export function RetailPosTerminal() {
 
   const hasStockShortage = useMemo(() => {
     return state.cart.some((line) => {
+      if (line.needsCompletion || line.isProvisional) return false;
       const upp = Math.max(1, line.unitsPerPack ?? 1);
       const requested = line.packQty * upp + line.looseQty;
       const available = line.autoFefo ? (line.totalAvailableStock ?? line.qtyOnHand) : line.qtyOnHand;
@@ -330,6 +345,8 @@ export function RetailPosTerminal() {
     }
     setIsSubmitting(true);
     setSubmitError("");
+    const cartSnapshot = state.cart;
+    const complianceSnapshot = state.compliance;
     try {
       const paymentsInput = method === "split" ? [
         { method: "cash" as const, amount: Math.round((parseFloat(state.splitPayments.cash) || 0) * 100) },
@@ -373,9 +390,46 @@ export function RetailPosTerminal() {
         playSound("chime");
         dispatch({ type: "RESET_SALE" });
         setIsPaymentOpen(false);
+        const provMeds = res.provisionalMedicines ?? [];
+        const provDoc = res.provisionalDoctor ?? null;
         if (posDs.isOffline) {
           const bill = await getPosDB().pendingSales.get(res.saleId);
           if (bill) setOfflineReceiptBill(bill);
+        } else if (provMeds.length > 0 || provDoc) {
+          const enrichedMeds: ProvisionalMedicineCompletionItem[] = provMeds.map((pm) => {
+            const line = cartSnapshot.find((c) => c.medicineId === pm.id);
+            const postSaleOwed = line?.isProvisional ? Math.max(0, -(line.qtyOnHand - line.qty)) : 0;
+            return {
+              id: pm.id,
+              name: pm.name,
+              dosageForm: line?.dosageForm ?? null,
+              packSize: line?.packSize ?? null,
+              packUnit: line?.packUnit ?? "strip",
+              looseUnit: line?.looseUnit ?? "tablet",
+              unitsPerPack: line?.unitsPerPack ?? 1,
+              gstRateBp: line?.gstRateBp ?? 500,
+              schedule: line?.schedule ?? "none",
+              rxRequired: line?.rxRequired ?? false,
+              mrp: line?.mrp ?? null,
+              salePrice: line?.saleRate ?? line?.mrp ?? null,
+              owedQty: postSaleOwed,
+              hasSales: Boolean(line),
+            };
+          });
+          const enrichedDoc: ProvisionalDoctorCompletionItem | null = provDoc
+            ? {
+                id: provDoc.id,
+                name: provDoc.name,
+                regNo: provDoc.regNo,
+                hospital: complianceSnapshot.doctorAddress || null,
+              }
+            : null;
+          setPostBillProvisional({
+            saleId: res.saleId,
+            invoiceNo: res.invoiceNo,
+            medicines: enrichedMeds,
+            doctor: enrichedDoc,
+          });
         } else {
           router.push(`/dashboard/sales/${res.saleId}/print`);
         }
@@ -418,11 +472,12 @@ export function RetailPosTerminal() {
       el?.focus();
     },
     onEscape: () => {
+      if (newItemModalQuery !== null || postBillProvisional) return;
       setIsPaymentOpen(false); setIsParkOpen(false); setIsHeldListOpen(false);
       setSubstituteGeneric(null); setPromiseMedicine(null); setIsTaxBreakupOpen(false);
     },
     isPaymentOpen,
-    isModalOpen: isParkOpen || isHeldListOpen || Boolean(substituteGeneric) || Boolean(promiseMedicine) || isTaxBreakupOpen,
+    isModalOpen: isParkOpen || isHeldListOpen || Boolean(substituteGeneric) || Boolean(promiseMedicine) || isTaxBreakupOpen || newItemModalQuery !== null || Boolean(postBillProvisional),
   });
 
   usePosBarcodeBridge({
@@ -461,10 +516,13 @@ export function RetailPosTerminal() {
 
         <SearchBar
           inputRef={searchInputRef}
+          clearSearchRef={clearSearchRef}
           dataSource={ds}
+          isOffline={posDs.isOffline}
           onSelectBatch={(m, b, all) => { setSubmitError(""); dispatch({ type: "ADD_LINE", payload: { medicine: m, batch: b, allBatches: all } }); }}
           onOpenSubstitutes={(gen) => setSubstituteGeneric(gen)}
           onOpenPromiseOrder={(med) => setPromiseMedicine(med)}
+          onOpenNewItemModal={(q) => setNewItemModalQuery(q)}
           playSound={playSound}
           onEnterCart={() => {
             const firstRow = document.querySelector<HTMLTableRowElement>('tr[data-cart-row="true"]');
@@ -518,6 +576,7 @@ export function RetailPosTerminal() {
           hasControlledItems={controlledItems.length > 0}
           requiresStrictRegAndAddress={requiresStrictRegAndAddress}
           forceOpen={complianceForceOpen}
+          isOffline={posDs.isOffline}
           dataSource={ds}
           onChange={(patch) => {
             setSubmitError("");
@@ -608,6 +667,83 @@ export function RetailPosTerminal() {
         bill={offlineReceiptBill}
         storeName={currentStore?.name}
         storeCode={currentStore?.code}
+      />
+
+      <BillNewItemModal
+        isOpen={newItemModalQuery !== null}
+        initialName={newItemModalQuery ?? ""}
+        onItemCreated={(item) => {
+          if (item.batches[0]) {
+            setSubmitError("");
+            dispatch({
+              type: "ADD_LINE",
+              payload: { medicine: item.medicine, batch: item.batches[0], allBatches: item.batches },
+            });
+            playSound("beep");
+          }
+          clearSearchRef.current?.();
+          searchInputRef.current?.focus();
+        }}
+        onClose={() => {
+          setNewItemModalQuery(null);
+          searchInputRef.current?.focus();
+        }}
+      />
+
+      <ProvisionalEntriesModal
+        key={postBillProvisional?.saleId ?? "post-bill-closed"}
+        isOpen={Boolean(postBillProvisional)}
+        title="Complete details for new entries"
+        subtitle={
+          postBillProvisional?.invoiceNo
+            ? `Bill ${postBillProvisional.invoiceNo} saved. Complete master details now or later from Pending item details.`
+            : "Complete master details now or later from Pending item details."
+        }
+        medicines={postBillProvisional?.medicines ?? []}
+        doctors={postBillProvisional?.doctor ? [postBillProvisional.doctor] : []}
+        canManageMedicines={permissions.has("medicine.manage")}
+        canApprovePrescriptions={permissions.has("prescription.approve")}
+        completeButtonLabel="Complete now"
+        dismissLabel="Not now"
+        onPrintReceipt={
+          postBillProvisional
+            ? () => {
+                const saleId = postBillProvisional.saleId;
+                setPostBillProvisional(null);
+                router.push(`/dashboard/sales/${saleId}/print`);
+              }
+            : undefined
+        }
+        onCompletedMedicine={(id) => {
+          if (!postBillProvisional) return;
+          const remainingMeds = postBillProvisional.medicines.filter((m) => m.id !== id);
+          if (remainingMeds.length === 0 && !postBillProvisional.doctor) {
+            const saleId = postBillProvisional.saleId;
+            setPostBillProvisional(null);
+            router.push(`/dashboard/sales/${saleId}/print`);
+          } else {
+            setPostBillProvisional({ ...postBillProvisional, medicines: remainingMeds });
+          }
+        }}
+        onCompletedDoctor={() => {
+          if (!postBillProvisional) return;
+          if (postBillProvisional.medicines.length === 0) {
+            const saleId = postBillProvisional.saleId;
+            setPostBillProvisional(null);
+            router.push(`/dashboard/sales/${saleId}/print`);
+          } else {
+            setPostBillProvisional({ ...postBillProvisional, doctor: null });
+          }
+        }}
+        onClose={() => {
+          if (postBillProvisional) {
+            const saleId = postBillProvisional.saleId;
+            setPostBillProvisional(null);
+            router.push(`/dashboard/sales/${saleId}/print`);
+            return;
+          }
+          searchInputRef.current?.focus();
+        }}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 "use server";
 
 import { db, schema } from "@/server/db";
-import { eq, and, desc, ilike, or, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, ilike, or, sql, inArray, lt } from "drizzle-orm";
 import { requirePermission, checkPermission, can } from "@/server/rbac";
 import { redactMedicineCost, canViewCost } from "@/server/redact";
 import { writeAudit } from "@/server/audit";
@@ -731,6 +731,38 @@ export async function getStoreStockTotalsByMedicine(
   const map: Record<string, number> = {};
   for (const r of rows) {
     map[r.medicineId] = r.totalQty;
+  }
+  return map;
+}
+
+export async function getStoreOwedQuantitiesByMedicine(
+  medicineIds: string[]
+): Promise<Record<string, number>> {
+  const ctx = await requirePermission("medicine.view");
+  if (medicineIds.length === 0) return {};
+
+  const rows = await db
+    .select({
+      medicineId: schema.batches.medicineId,
+      owedQty: sql<number>`COALESCE(SUM(GREATEST(0, -${schema.batches.qtyOnHand})), 0)::int`,
+    })
+    .from(schema.batches)
+    .where(
+      and(
+        eq(schema.batches.tenantId, ctx.tenantId),
+        eq(schema.batches.storeId, ctx.storeId),
+        eq(schema.batches.isProvisional, true),
+        lt(schema.batches.qtyOnHand, 0),
+        inArray(schema.batches.medicineId, medicineIds)
+      )
+    )
+    .groupBy(schema.batches.medicineId);
+
+  const map: Record<string, number> = {};
+  for (const r of rows) {
+    if (r.owedQty > 0) {
+      map[r.medicineId] = r.owedQty;
+    }
   }
   return map;
 }

@@ -1,5 +1,5 @@
 import { schema } from "@/server/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/server/db";
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -87,7 +87,11 @@ export async function recordStockMovement(params: RecordStockParams) {
 
   // 1. Lock the batch row for update to prevent concurrent stock modifications
   const [lockedBatch] = await tx
-    .select({ id: schema.batches.id, qtyOnHand: schema.batches.qtyOnHand })
+    .select({
+      id: schema.batches.id,
+      qtyOnHand: schema.batches.qtyOnHand,
+      isProvisional: schema.batches.isProvisional,
+    })
     .from(schema.batches)
     .where(
       and(
@@ -105,7 +109,10 @@ export async function recordStockMovement(params: RecordStockParams) {
   const balanceAfter = lockedBatch.qtyOnHand + qtyChange;
 
   if (balanceAfter < 0) {
-    if (activePolicy.mode === "offline_reconciliation") {
+    if (lockedBatch.isProvisional) {
+      // Provisional batches track units sold before real stock entry via negative qty_on_hand
+      // without creating offline conflict cases.
+    } else if (activePolicy.mode === "offline_reconciliation") {
       const dedupeKey = `stock_conflict:${storeId}:${batchId}`;
       const conflictBody = `Batch balance dropped to ${balanceAfter} after offline reconciliation for sale ${activePolicy.clientSaleId} on device ${activePolicy.deviceId}.`;
 
@@ -243,5 +250,89 @@ export async function recordStockMovement(params: RecordStockParams) {
     .set({ qtyOnHand: balanceAfter })
     .where(eq(schema.batches.id, batchId));
 
-  return balanceAfter;
+  let finalBalance = balanceAfter;
+
+  // 4. Settle owed units on provisional batches when real stock arrives via purchase / opening / transfer_in
+  const isSettlementSource =
+    type === "purchase" || type === "opening" || type === "transfer_in";
+  if (qtyChange > 0 && !lockedBatch.isProvisional && isSettlementSource) {
+    const provisionalBatches = await tx
+      .select({
+        id: schema.batches.id,
+        qtyOnHand: schema.batches.qtyOnHand,
+        createdAt: schema.batches.createdAt,
+      })
+      .from(schema.batches)
+      .where(
+        and(
+          eq(schema.batches.tenantId, tenantId),
+          eq(schema.batches.storeId, storeId),
+          eq(schema.batches.medicineId, medicineId),
+          eq(schema.batches.isProvisional, true),
+          lt(schema.batches.qtyOnHand, 0),
+        ),
+      )
+      .for("update");
+
+    provisionalBatches.sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (timeA !== timeB) return timeA - timeB;
+      return String(a.id).localeCompare(String(b.id));
+    });
+
+    let remainingToSettle = Math.min(qtyChange, Math.max(0, finalBalance));
+    for (const pb of provisionalBatches) {
+      if (remainingToSettle <= 0) break;
+      const owed = Math.max(0, -pb.qtyOnHand);
+      const settleQty = Math.min(owed, remainingToSettle);
+      if (settleQty <= 0) continue;
+
+      finalBalance -= settleQty;
+      const pbBalanceAfter = pb.qtyOnHand + settleQty;
+      remainingToSettle -= settleQty;
+
+      await tx.insert(schema.stockMovements).values({
+        tenantId,
+        storeId,
+        batchId,
+        medicineId,
+        type: "adjustment",
+        qtyChange: -settleQty,
+        balanceAfter: finalBalance,
+        unitCost: unitCost ?? undefined,
+        refType: "provisional_settlement",
+        refId: pb.id,
+        note: "Deducted units sold before stock was entered",
+        userId,
+      });
+
+      await tx
+        .update(schema.batches)
+        .set({ qtyOnHand: finalBalance })
+        .where(eq(schema.batches.id, batchId));
+
+      await tx.insert(schema.stockMovements).values({
+        tenantId,
+        storeId,
+        batchId: pb.id,
+        medicineId,
+        type: "adjustment",
+        qtyChange: settleQty,
+        balanceAfter: pbBalanceAfter,
+        unitCost: unitCost ?? undefined,
+        refType: "provisional_settlement",
+        refId: batchId,
+        note: "Deducted units sold before stock was entered",
+        userId,
+      });
+
+      await tx
+        .update(schema.batches)
+        .set({ qtyOnHand: pbBalanceAfter })
+        .where(eq(schema.batches.id, pb.id));
+    }
+  }
+
+  return finalBalance;
 }

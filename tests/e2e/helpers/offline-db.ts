@@ -83,7 +83,7 @@ export async function primeDexieSync(page: Page): Promise<void> {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       try {
         await navigator.serviceWorker.ready;
-        const cache = await caches.open("mediflow-pos-v1");
+        const cache = await caches.open("mediflow-pos-v2");
         const hasOffline = await cache.match("/offline.html");
         if (!hasOffline) {
           await cache.addAll(["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png"]);

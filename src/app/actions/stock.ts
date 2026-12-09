@@ -264,20 +264,23 @@ export async function addOpeningStock(formData: FormData) {
               ? Math.round((mrp * 0.8) / upp)
               : 0;
 
-      // Check if batch already exists
+      // Check if batch already exists and lock it before recording stock & audit diff
       const existingBatch = await tx
-        .select()
+        .select({ id: schema.batches.id, qtyOnHand: schema.batches.qtyOnHand })
         .from(schema.batches)
         .where(
           and(
+            eq(schema.batches.tenantId, ctx.tenantId),
             eq(schema.batches.storeId, ctx.storeId),
             eq(schema.batches.medicineId, medicineId),
             eq(schema.batches.batchNo, cleanBatchNo)
           )
         )
+        .for("update")
         .limit(1);
 
       let batchId = "";
+      const prevQtyOnHand = existingBatch.length > 0 ? existingBatch[0].qtyOnHand : 0;
 
       if (existingBatch.length > 0) {
         batchId = existingBatch[0].id;
@@ -322,7 +325,7 @@ export async function addOpeningStock(formData: FormData) {
         entityType: "batch",
         entityId: batchId,
         oldValue: {
-          qtyOnHand: balanceAfter - qty,
+          qtyOnHand: prevQtyOnHand,
           ...(compChanged ? { genericName: medicine.genericName } : {}),
         },
         newValue: {
@@ -367,14 +370,16 @@ export async function adjustBatchStock(formData: FormData) {
 
   try {
     await db.transaction(async (tx) => {
-      // Get batch to know which medicine it is
+      // Lock batch to read pre-movement qtyOnHand for accurate audit diff
       const [batch] = await tx
         .select()
         .from(schema.batches)
         .where(and(eq(schema.batches.id, batchId), eq(schema.batches.tenantId, ctx.tenantId), eq(schema.batches.storeId, ctx.storeId)))
+        .for("update")
         .limit(1);
       if (!batch) throw new Error("Batch not found");
 
+      const prevQtyOnHand = batch.qtyOnHand;
       const balanceAfter = await recordStockMovement({
         tx,
         tenantId: ctx.tenantId,
@@ -391,7 +396,7 @@ export async function adjustBatchStock(formData: FormData) {
         action: "stock_adjust",
         entityType: "batch",
         entityId: batchId,
-        oldValue: { qtyOnHand: balanceAfter - qtyChange },
+        oldValue: { qtyOnHand: prevQtyOnHand },
         newValue: { qtyOnHand: balanceAfter },
         reason: note ? `${reason}: ${note}` : reason,
       });
