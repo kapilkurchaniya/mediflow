@@ -382,6 +382,19 @@ Two helpers sit on the search result:
 - **Find other brands with this molecule (substitutes).** Opens a window listing in-stock alternatives with the same composition. If there are none it says *No alternate brands currently in stock*.
 - **Record patient demand (promise order).** Opens a short form: **Patient / Customer Name**, **Mobile Number**, **Quantity Needed**, **Urgency / Instructions (Optional)**. It saves a request you can follow up (see [10.2](#102-promise-orders)).
 
+### 5.4a Billing an item or doctor that isn't registered yet
+
+If a customer asks for a medicine or brings a prescription from a doctor that isn't in MediFlow yet, you can still finish the bill immediately and fill in the full master details later (online only):
+
+- **Billing a new medicine on the fly:** Type the medicine name in the POS search box. When no matches are found, click **Add "<name>" as new item** (or press **Enter**). Fill in the **Item Name**, **Pack Unit**, **Units per Pack**, **Selling Price per Pack (incl. GST)**, and optional **MRP**, **GST Rate**, **Schedule**, or **Purchase Cost**, then click **Add & Bill Item**.
+  - The item goes straight into the cart with a **NEW** badge so you can complete the sale immediately (even before stock is formally received).
+  - If the item is marked **Schedule H, H1, X, or Narcotic**, doctor and prescription compliance rules still apply before checkout.
+- **Quick-adding an unregistered doctor:** In the **Doctor & Prescription** panel, click **New Doctor** and enter the doctor's **Name**, **Medical Council Reg No**, and optional **Clinic / Hospital**. If that registration number already exists, MediFlow selects the existing doctor instead of showing an error.
+- **Completing details right after the bill:** When a bill includes any new item or incomplete doctor, a **"Complete details for new entries"** window appears on the counter without leaving POS:
+  - Managers and pharmacists can click **Complete now** to enter the **HSN code**, **real batch number**, **expiry date**, or doctor **qualification** and **hospital / address**, or click **Print Receipt** / **Not now** to finish later.
+  - Cashiers without catalog or compliance edit permissions see a read-only reminder to ask a manager to complete the details.
+- **Completing details later:** Managers and pharmacists also see a once-per-session reminder when opening MediFlow, **Incomplete** badges on **Inventory → Item master** and **Compliance → Doctor master**, and the full queue under **Inventory → Pending item details**.
+
 ### 5.5 Discounts
 
 - **Per line:** the **Disc %** box.
