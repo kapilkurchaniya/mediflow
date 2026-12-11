@@ -426,20 +426,6 @@ export async function generateCashFlow(
 
   const cashAccountIds = cashAccounts.map((c) => c.id);
 
-  const cashTransactions = await db
-    .select({
-      entryId: schema.journalEntries.id,
-      entryDate: schema.journalEntries.entryDate,
-      refType: schema.journalEntries.refType,
-      narration: schema.journalEntries.narration,
-      debit: schema.journalLines.debit,
-      credit: schema.journalLines.credit,
-      accountId: schema.journalLines.accountId,
-    })
-    .from(schema.journalLines)
-    .innerJoin(schema.journalEntries, eq(schema.journalLines.entryId, schema.journalEntries.id))
-    .where(and(...conditions, inArray(schema.journalLines.accountId, cashAccountIds)));
-
   let cashSales = 0;
   const digitalSales = 0;
   let debtorReceipts = 0;
@@ -447,20 +433,26 @@ export async function generateCashFlow(
   const creditorPayments = 0;
   let expenses = 0;
 
-  for (const tx of cashTransactions) {
-    if (tx.debit > 0) {
-      // Inflow
-      if (tx.refType === "sale") {
-        cashSales += tx.debit;
-      } else {
-        debtorReceipts += tx.debit;
+  if (cashAccountIds.length > 0) {
+    const groupedCash = await db
+      .select({
+        refType: schema.journalEntries.refType,
+        totalDebit: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::bigint`.mapWith(Number),
+        totalCredit: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::bigint`.mapWith(Number),
+      })
+      .from(schema.journalLines)
+      .innerJoin(schema.journalEntries, eq(schema.journalLines.entryId, schema.journalEntries.id))
+      .where(and(...conditions, inArray(schema.journalLines.accountId, cashAccountIds)))
+      .groupBy(schema.journalEntries.refType);
+
+    for (const row of groupedCash) {
+      if (row.totalDebit > 0) {
+        if (row.refType === "sale") cashSales += row.totalDebit;
+        else debtorReceipts += row.totalDebit;
       }
-    } else if (tx.credit > 0) {
-      // Outflow
-      if (tx.refType === "purchase") {
-        cashPurchases += tx.credit;
-      } else {
-        expenses += tx.credit;
+      if (row.totalCredit > 0) {
+        if (row.refType === "purchase") cashPurchases += row.totalCredit;
+        else expenses += row.totalCredit;
       }
     }
   }
@@ -848,12 +840,17 @@ export async function generateExpiryReport(
   storeScope: StoreScope = "all"
 ): Promise<ExpiryExposureReport> {
   const today = new Date();
-  const todayStr = format(today, "yyyy-MM-dd");
+  const ninetyDaysFromNowStr = format(addDays(today, 90), "yyyy-MM-dd");
 
   const batches = await db
     .select({
-      batch: schema.batches,
-      medicine: schema.medicines,
+      batchId: schema.batches.id,
+      batchNo: schema.batches.batchNo,
+      medicineName: schema.medicines.name,
+      expiryDate: schema.batches.expiryDate,
+      qtyOnHand: schema.batches.qtyOnHand,
+      mrp: schema.batches.mrp,
+      purchaseRate: schema.batches.purchaseRate,
     })
     .from(schema.batches)
     .innerJoin(schema.medicines, eq(schema.batches.medicineId, schema.medicines.id))
@@ -861,7 +858,8 @@ export async function generateExpiryReport(
       and(
         eq(schema.batches.tenantId, tenantId),
         getStoreCondition(schema.batches.storeId, storeScope),
-        gt(schema.batches.qtyOnHand, 0)
+        gt(schema.batches.qtyOnHand, 0),
+        lte(schema.batches.expiryDate, ninetyDaysFromNowStr),
       )
     )
     .orderBy(schema.batches.expiryDate);
@@ -874,15 +872,15 @@ export async function generateExpiryReport(
   let totalExpiredLossPaise = 0;
   let totalAtRiskLossPaise = 0;
 
-  for (const { batch, medicine } of batches) {
+  for (const batch of batches) {
     const expDate = new Date(batch.expiryDate);
     const days = differenceInDays(expDate, today);
     const loss = batch.qtyOnHand * (batch.purchaseRate || 0);
 
     const row: ExpiryBatchRow = {
-      batchId: batch.id,
+      batchId: batch.batchId,
       batchNo: batch.batchNo,
-      medicineName: medicine.name,
+      medicineName: batch.medicineName,
       expiryDate: batch.expiryDate,
       qtyOnHand: batch.qtyOnHand,
       mrp: batch.mrp,
