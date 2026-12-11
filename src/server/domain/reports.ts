@@ -1,7 +1,7 @@
 import { db, schema } from "@/server/db";
 import { eq, and, sql, desc, gte, lte, inArray, gt, type Column, type SQL } from "drizzle-orm";
 import { getOrSeedAccounts } from "./accounting";
-import { format, differenceInDays, subMonths } from "date-fns";
+import { format, differenceInDays, subMonths, addDays } from "date-fns";
 
 export interface DateRangeFilter {
   from?: string | null;
