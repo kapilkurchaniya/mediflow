@@ -6,23 +6,42 @@ import { z } from "zod";
 import { db, schema } from "@/server/db";
 import { requirePermission } from "@/server/rbac";
 import { encryptSecret } from "@/server/crypto";
-import { isSmtpConfigured, sendEmail } from "@/server/email/mailer";
+import { isSafePublicSmtpHost, isSmtpConfigured, sendEmail } from "@/server/email/mailer";
 import { renderCallout, renderEmailLayout } from "@/server/email/layout";
 
-const SaveEmailSettingsSchema = z.object({
-  autoReceipt: z.boolean(),
-  autoPo: z.boolean(),
-  autoShiftZReport: z.boolean(),
-  autoOwnerDigest: z.boolean(),
-  replyToEmail: z.string().trim().email("Enter a valid Reply-To email").or(z.literal("")).optional(),
-  isCustomSmtpActive: z.boolean(),
-  customSmtpHost: z.string().trim().optional(),
-  customSmtpPort: z.coerce.number().int().min(1).max(65535).default(587),
-  customSmtpSecure: z.boolean().default(false),
-  customSmtpUser: z.string().trim().optional(),
-  customSmtpPass: z.string().optional(),
-  customSmtpFrom: z.string().trim().optional(),
-});
+const SaveEmailSettingsSchema = z
+  .object({
+    autoReceipt: z.boolean(),
+    autoPo: z.boolean(),
+    autoShiftZReport: z.boolean(),
+    autoOwnerDigest: z.boolean(),
+    replyToEmail: z.string().trim().email("Enter a valid Reply-To email").or(z.literal("")).optional(),
+    isCustomSmtpActive: z.boolean(),
+    customSmtpHost: z.string().trim().optional(),
+    customSmtpPort: z.coerce.number().int().min(1).max(65535).default(587),
+    customSmtpSecure: z.boolean().default(false),
+    customSmtpUser: z.string().trim().optional(),
+    customSmtpPass: z.string().optional(),
+    customSmtpFrom: z.string().trim().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.isCustomSmtpActive) {
+      if (!data.customSmtpHost || !isSafePublicSmtpHost(data.customSmtpHost)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["customSmtpHost"],
+          message: "Enter a valid public SMTP hostname (e.g. smtp.gmail.com).",
+        });
+      }
+      if (!data.customSmtpUser) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["customSmtpUser"],
+          message: "SMTP username is required when Custom SMTP is enabled.",
+        });
+      }
+    }
+  });
 
 export async function getEmailSettingsAction() {
   const ctx = await requirePermission("settings.manage");
