@@ -171,6 +171,19 @@ export default async function PrintRegisterPage({
         </div>
       </div>
 
+      {(!store?.drugLicenseNo || !store?.stateCode) && (
+        <div className="max-w-6xl mx-auto mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 print:hidden">
+          <strong>Statutory profile incomplete:</strong>{" "}
+          {!store?.drugLicenseNo && "Drug Licence No(s)"}
+          {!store?.drugLicenseNo && !store?.stateCode && " and "}
+          {!store?.stateCode && "State Code"} missing for this store.{" "}
+          <Link href="/dashboard/settings/stores" className="font-semibold underline">
+            Configure in Store Settings
+          </Link>{" "}
+          before presenting this register for inspection.
+        </div>
+      )}
+
       {/* Printable Sheet */}
       <div
         id="register-printable"
@@ -188,9 +201,9 @@ export default async function PrintRegisterPage({
             {store?.phone ? ` | Tel: ${store.phone}` : ""}
           </p>
           <div className="flex flex-wrap justify-center gap-x-6 text-xs font-semibold text-neutral-900 mt-2 font-mono">
-            <span>Drug Licence No(s): {store?.drugLicenseNo || "DL-20B/21B-XXXX"}</span>
+            <span>Drug Licence No(s): {store?.drugLicenseNo || "Not configured"}</span>
             <span>GSTIN: {store?.gstin || tenant?.gstin || "Unregistered"}</span>
-            <span>State Code: {store?.stateCode || "27"}</span>
+            <span>State Code: {store?.stateCode || "Not configured"}</span>
           </div>
 
           <div className="mt-3 pt-2 border-t border-neutral-300">
