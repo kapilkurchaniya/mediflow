@@ -46,6 +46,24 @@ export function PendingBillsDrawer({
   );
 
   const pendingCount = bills.filter((b) => b.status === "pending" || b.status === "syncing").length;
+  const rejectedBills = bills.filter((b) => b.status === "rejected");
+
+  const handleRetryRejected = async () => {
+    if (!db || rejectedBills.length === 0 || isOffline || isSyncing) return;
+    const now = new Date().toISOString();
+    await db.transaction("rw", db.pendingSales, async () => {
+      for (const b of rejectedBills) {
+        await db.pendingSales.put({
+          ...b,
+          status: "pending",
+          errorRetryable: true,
+          nextRetryAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+    await onTriggerSync();
+  };
 
   const handleExportJson = () => {
     if (bills.length === 0) return;
@@ -239,6 +257,18 @@ export function PendingBillsDrawer({
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`} />
             {isSyncing ? "Syncing..." : "Sync Now"}
           </button>
+
+          {rejectedBills.length > 0 && (
+            <button
+              type="button"
+              onClick={handleRetryRejected}
+              disabled={isSyncing || isOffline}
+              className="btn btn-secondary flex items-center justify-center gap-1.5 text-xs py-2 px-3 text-red-700 border-red-200 hover:bg-red-50"
+              title="Re-queue rejected bills and retry sync"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Retry ({rejectedBills.length})
+            </button>
+          )}
 
           <button
             type="button"
