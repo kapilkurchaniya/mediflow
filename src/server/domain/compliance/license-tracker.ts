@@ -244,7 +244,8 @@ function resolveWorstUrgency(urgencies: LicenseAlertUrgency[]): LicenseAlertUrge
 export async function getStoreLicenseSummary(
   tenantId: string,
   storeId?: string,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  opts?: { includePharmacists?: boolean },
 ): Promise<StoreLicenseReport[]> {
   const storeFilter = storeId
     ? and(eq(schema.stores.tenantId, tenantId), eq(schema.stores.id, storeId))
@@ -258,10 +259,13 @@ export async function getStoreLicenseSummary(
 
   if (storeRows.length === 0) return [];
 
-  // Fetch Chief Pharmacist user rows
-  const pharmacistIds = storeRows
-    .map((s) => s.chiefPharmacistId)
-    .filter((id): id is string => Boolean(id));
+  // Fetch Chief Pharmacist user rows only when needed
+  const includePharmacists = opts?.includePharmacists ?? true;
+  const pharmacistIds = includePharmacists
+    ? storeRows
+        .map((s) => s.chiefPharmacistId)
+        .filter((id): id is string => Boolean(id))
+    : [];
 
   const pharmacistMap = new Map<string, typeof schema.users.$inferSelect>();
   if (pharmacistIds.length > 0) {
@@ -393,7 +397,9 @@ export async function getAllStoreLicenseAlerts(
   tenantId: string,
   referenceDate: Date = new Date()
 ): Promise<LicenseAlertItem[]> {
-  const summaries = await getStoreLicenseSummary(tenantId, undefined, referenceDate);
+  const summaries = await getStoreLicenseSummary(tenantId, undefined, referenceDate, {
+    includePharmacists: false,
+  });
   const alerts: LicenseAlertItem[] = [];
 
   for (const s of summaries) {
