@@ -76,9 +76,6 @@ export async function createOfflineSale(
     cfg?.cashierId ||
     input.cashierId;
 
-  // 2. Allocate consecutive invoice number from local block
-  const allocated = await allocateNextInvoiceNumber(db, effectiveStoreId, effectiveDeviceId);
-
   const clientSaleId =
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
@@ -86,71 +83,77 @@ export async function createOfflineSale(
 
   const now = new Date().toISOString();
 
-  // 3. Prepare server-compatible OfflineSale DTO
-  const offlineLines: OfflineSaleLine[] = input.lines.map((l, i) => {
-    const calcLine = totals.lines[i];
-    return {
-      batchId: l.batchId,
-      medicineId: l.medicineId,
-      qty: calcLine.baseQty,
-      packQty: calcLine.packQty,
-      looseQty: calcLine.looseQty,
-      discountBp: l.discountBp ?? 0,
-    };
-  });
+  // 2 & 3 & 4. Allocate consecutive invoice number and commit sale + allocations atomically
+  const allocated = await db.transaction(
+    "rw",
+    [db.numberBlocks, db.pendingSales, db.provisionalAllocations],
+    async () => {
+      const alloc = await allocateNextInvoiceNumber(db, effectiveStoreId, effectiveDeviceId);
 
-  const offlinePayments: OfflineSalePayment[] = input.payments.map((p) => ({
-    method: p.method,
-    amount: p.amountPaise,
-    reference: p.reference,
-  }));
+      const offlineLines: OfflineSaleLine[] = input.lines.map((l, i) => {
+        const calcLine = totals.lines[i];
+        return {
+          batchId: l.batchId,
+          medicineId: l.medicineId,
+          qty: calcLine.baseQty,
+          packQty: calcLine.packQty,
+          looseQty: calcLine.looseQty,
+          discountBp: l.discountBp ?? 0,
+        };
+      });
 
-  const salePayload: OfflineSale = {
-    clientSaleId,
-    invoiceNo: allocated.invoiceNo,
-    fiscalYear: allocated.fiscalYear,
-    sequenceNumber: allocated.sequenceNumber,
-    reservationId: allocated.reservationId || undefined,
-    createdBy: effectiveCashierId,
-    completedAt: now,
-    customerId: input.customerId?.trim() ? input.customerId.trim() : undefined,
-    lines: offlineLines,
-    payments: offlinePayments,
-    billDiscountPaise: input.billDiscountPaise ?? 0,
-    compliance: input.compliance,
-    medicalRepId: input.medicalRepId?.trim() ? input.medicalRepId.trim() : undefined,
-  };
+      const offlinePayments: OfflineSalePayment[] = input.payments.map((p) => ({
+        method: p.method,
+        amount: p.amountPaise,
+        reference: p.reference,
+      }));
 
-  const pendingSale: OfflinePendingSale = {
-    clientSaleId,
-    storeId: effectiveStoreId,
-    deviceId: effectiveDeviceId,
-    status: "pending",
-    createdAt: now,
-    updatedAt: now,
-    retryCount: 0,
-    nextRetryAt: now,
-    invoiceNo: allocated.invoiceNo,
-    fiscalYear: allocated.fiscalYear,
-    sequenceNumber: allocated.sequenceNumber,
-    payload: salePayload,
-  };
+      const salePayload: OfflineSale = {
+        clientSaleId,
+        invoiceNo: alloc.invoiceNo,
+        fiscalYear: alloc.fiscalYear,
+        sequenceNumber: alloc.sequenceNumber,
+        reservationId: alloc.reservationId || undefined,
+        createdBy: effectiveCashierId,
+        completedAt: now,
+        customerId: input.customerId?.trim() ? input.customerId.trim() : undefined,
+        lines: offlineLines,
+        payments: offlinePayments,
+        billDiscountPaise: input.billDiscountPaise ?? 0,
+        compliance: input.compliance,
+        medicalRepId: input.medicalRepId?.trim() ? input.medicalRepId.trim() : undefined,
+      };
 
-  // 4. Commit sale and provisional stock allocations in a single atomic Dexie transaction
-  await db.transaction("rw", [db.pendingSales, db.provisionalAllocations], async () => {
-    await db.pendingSales.put(pendingSale);
+      const pendingSale: OfflinePendingSale = {
+        clientSaleId,
+        storeId: effectiveStoreId,
+        deviceId: effectiveDeviceId,
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+        retryCount: 0,
+        nextRetryAt: now,
+        invoiceNo: alloc.invoiceNo,
+        fiscalYear: alloc.fiscalYear,
+        sequenceNumber: alloc.sequenceNumber,
+        payload: salePayload,
+      };
 
-    const allocations: OfflineProvisionalAllocation[] = input.lines.map((l, i) => ({
-      id: `${clientSaleId}-line-${i}`,
-      storeId: effectiveStoreId,
-      batchId: l.batchId,
-      clientSaleId,
-      qty: totals.lines[i].baseQty,
-      createdAt: now,
-    }));
+      await db.pendingSales.put(pendingSale);
 
-    await db.provisionalAllocations.bulkPut(allocations);
-  });
+      const allocations: OfflineProvisionalAllocation[] = input.lines.map((l, i) => ({
+        id: `${clientSaleId}-line-${i}`,
+        storeId: effectiveStoreId,
+        batchId: l.batchId,
+        clientSaleId,
+        qty: totals.lines[i].baseQty,
+        createdAt: now,
+      }));
+
+      await db.provisionalAllocations.bulkPut(allocations);
+      return alloc;
+    },
+  );
 
   return {
     clientSaleId,

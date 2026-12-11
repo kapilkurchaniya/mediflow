@@ -81,8 +81,10 @@ async function executeSyncCycle(
     }
   }
 
-  // 4. Update sync timestamp in meta
-  await db.setMeta("lastSyncAt", new Date().toISOString());
+  // 4. Update sync timestamp only when both push and pull succeeded cleanly
+  if ((!pushRes.errors || pushRes.errors.length === 0) && pullRes.success) {
+    await db.setMeta("lastSyncAt", new Date().toISOString());
+  }
 
   return {
     pushed: pushRes,

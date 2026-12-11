@@ -51,8 +51,14 @@ export async function pullSyncDeltas(
 ): Promise<PullResultSummary> {
   const durableCheckpoint = (await db.getMeta<string>("durableCheckpoint")) ?? undefined;
 
-  // 1. Recover or initialize pull session
+  // 1. Recover or initialize pull session (expire after 15 minutes)
   let session = await db.getMeta<StoredPullSession>("activePullSession");
+  if (
+    session?.snapshotTime &&
+    Date.now() - new Date(session.snapshotTime).getTime() > 15 * 60 * 1000
+  ) {
+    session = null;
+  }
 
   if (!session) {
     session = {
@@ -91,6 +97,7 @@ export async function pullSyncDeltas(
           headers: {
             Authorization: `Bearer ${config.deviceToken}`,
           },
+          signal: AbortSignal.timeout(30_000),
         });
 
         if (!res.ok) {
