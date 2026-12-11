@@ -4,6 +4,7 @@ import { env } from "@/env";
 import { processOutbox } from "@/server/jobs/outbox";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function isValidCronToken(token: string | undefined, expected: string | undefined): boolean {
   if (!expected || !token) return false;

@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/server/db";
-import { requirePermission } from "@/server/rbac";
+import { assertStoreAccess, requirePermission } from "@/server/rbac";
 import {
   formatTbRegisterCsv,
   getTbRegisterReport,
@@ -20,6 +20,7 @@ export async function getTbRegisterAction(input: {
   try {
     const ctx = await requirePermission("report.view");
     const storeId = input.storeId || ctx.storeId;
+    assertStoreAccess(ctx, storeId);
     const rows = await getTbRegisterReport(db, {
       tenantId: ctx.tenantId,
       storeId,
@@ -40,6 +41,7 @@ export async function getPatientDoctorSalesAction(input: {
   try {
     const ctx = await requirePermission("report.view");
     const storeId = input.storeId || ctx.storeId;
+    assertStoreAccess(ctx, storeId);
     const data = await getPatientDoctorSalesReport(db, {
       tenantId: ctx.tenantId,
       storeId,
