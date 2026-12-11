@@ -4,6 +4,7 @@ import * as nextCache from "next/cache";
 import { db } from "@/server/db";
 import { getAuthCtx } from "@/server/rbac";
 import { getStoreNotifications, type StoreAlertItem } from "@/server/domain/notifications/alerts";
+import { captureException } from "@/server/observability/error-reporter";
 
 function getCachedStoreNotifications(tenantId: string, storeId: string): Promise<StoreAlertItem[]> {
   if (process.env.NODE_ENV === "test" || Boolean(process.env.VITEST)) {
@@ -28,7 +29,8 @@ export async function getStoreNotificationsAction(): Promise<StoreAlertItem[]> {
   try {
     const ctx = await getAuthCtx();
     return await getCachedStoreNotifications(ctx.tenantId, ctx.storeId);
-  } catch {
+  } catch (err: unknown) {
+    captureException(err, { metadata: { action: "getStoreNotificationsAction" } });
     return [];
   }
 }
