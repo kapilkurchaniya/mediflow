@@ -187,6 +187,7 @@ export type IngestSaleResult =
       status: "rejected";
       code: string;
       error: string;
+      retryable?: boolean;
     };
 
 export interface IngestOfflineSalesResponse {
