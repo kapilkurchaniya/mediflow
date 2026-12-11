@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/server/db";
-import { requirePermission } from "@/server/rbac";
+import { assertStoreAccess, requirePermission } from "@/server/rbac";
 import {
   generateInspectorPack,
   formatScheduleH1Csv,
@@ -37,6 +37,7 @@ export async function getDrugInspectorPackAction(input: {
     const ctx = await requirePermission("report.view");
     const targetStoreId = input.storeId || ctx.storeId;
     if (!targetStoreId) throw new Error("Store ID is required");
+    assertStoreAccess(ctx, targetStoreId);
 
     const result = await generateInspectorPack(db, {
       tenantId: ctx.tenantId,
@@ -69,6 +70,7 @@ export async function getCaMonthEndPackAction(input: {
   try {
     const ctx = await requirePermission("report.export");
     const targetStoreId = input.storeId || ctx.storeId;
+    if (targetStoreId) assertStoreAccess(ctx, targetStoreId);
 
     const result = await generateCaMonthEndPack(db, {
       tenantId: ctx.tenantId,
@@ -101,6 +103,8 @@ export async function getTallyXmlExportAction(input: {
   try {
     const ctx = await requirePermission("report.export");
     const targetStoreId = input.storeId || ctx.storeId;
+    if (!targetStoreId) throw new Error("Store ID is required");
+    assertStoreAccess(ctx, targetStoreId);
     const [yearStr, monthStr] = input.monthString.split("-");
     const year = parseInt(yearStr, 10);
     const month = parseInt(monthStr, 10);
@@ -206,6 +210,7 @@ export async function emailCaPackAction(input: {
 
     const ctx = await requirePermission("report.export");
     const targetStoreId = input.storeId || ctx.storeId;
+    if (targetStoreId) assertStoreAccess(ctx, targetStoreId);
 
     const pack = await generateCaMonthEndPack(db, {
       tenantId: ctx.tenantId,

@@ -1,9 +1,13 @@
 "use server";
 
 import { db, schema } from "@/server/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import { requirePermission } from "@/server/rbac";
 import { revalidatePath } from "next/cache";
+import {
+  createExternalOrderForTenant,
+  type CreateExternalOrderInput,
+} from "@/server/domain/external-orders";
 
 export async function getExternalOrders(statusFilter?: string) {
   const ctx = await requirePermission("sale.view");
@@ -51,67 +55,8 @@ export async function updateOrderStatus(orderId: string, status: string) {
   }
 }
 
-export async function createExternalOrder(data: {
-  source: string;
-  customerName: string;
-  customerPhone: string;
-  items: Array<{ medicineId: string; name: string; qty: number; rate: number }>;
-  totalAmountPaise: number;
-  notes?: string;
-}) {
+export async function createExternalOrder(data: CreateExternalOrderInput) {
   // Session-based action — tenantId comes from the authenticated session only.
   const ctx = await requirePermission("sale.create");
   return createExternalOrderForTenant(ctx.tenantId, ctx.storeId, data);
-}
-
-/**
- * Server-only domain function — called by /api/v1/orders after API key auth.
- * tenantId comes from the verified API key, NOT from the request body.
- * Never call this from a Server Action that accepts untrusted input.
- */
-export async function createExternalOrderForTenant(
-  tenantId: string,
-  storeId: string | null,
-  data: {
-    source: string;
-    customerName: string;
-    customerPhone: string;
-    items: Array<{ medicineId: string; name: string; qty: number; rate: number }>;
-    totalAmountPaise: number;
-    notes?: string;
-  },
-) {
-  const cleanPhone = data.customerPhone.replace(/\D/g, "").slice(-10);
-  const orderNo = `ORD-${Date.now().toString().slice(-6)}`;
-
-  // Lookup existing customer
-  const [cust] = await db
-    .select({ id: schema.customers.id })
-    .from(schema.customers)
-    .where(and(eq(schema.customers.tenantId, tenantId), eq(schema.customers.phone, cleanPhone)))
-    .limit(1);
-
-  try {
-    const [order] = await db
-      .insert(schema.externalOrders)
-      .values({
-        tenantId,
-        storeId: storeId || null,
-        source: data.source || "whatsapp",
-        orderNo,
-        customerId: cust?.id || null,
-        customerName: data.customerName.trim(),
-        customerPhone: cleanPhone,
-        status: "received",
-        items: data.items,
-        totalAmount: data.totalAmountPaise,
-        notes: data.notes?.trim() || null,
-      })
-      .returning();
-
-    revalidatePath("/dashboard/orders");
-    return { success: true, order };
-  } catch (err: unknown) {
-    return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create order" };
-  }
 }
