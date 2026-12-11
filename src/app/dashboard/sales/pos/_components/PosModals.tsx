@@ -1,14 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { PaymentPanel } from "./PaymentPanel";
 import type { PosDataSource } from "../_data/posData";
 import { mapHeldItemsToCartLines } from "../_data/posData";
 import type { PosState, PosAction, PosCartLine } from "../_state/types";
 
-const PaymentPanel = dynamic(
-  () => import("./PaymentPanel").then((m) => m.PaymentPanel),
-  { ssr: false },
-);
 const HeldBillsModal = dynamic(
   () => import("./HeldBillsModal").then((m) => m.HeldBillsModal),
   { ssr: false },
@@ -133,25 +130,23 @@ export function PosModals(props: PosModalsProps) {
 
   return (
     <>
-      {props.isPaymentOpen && (
-        <PaymentPanel
-          isOpen={props.isPaymentOpen}
-          totalPaise={props.totals.total}
-          splitPayments={state.splitPayments}
-          customer={state.customer}
-          redeemPoints={state.redeemPoints}
-          isSubmitting={props.isSubmitting}
-          errorMsg={props.submitError}
-          isOffline={props.isOffline}
-          storeName={props.storeName}
-          storeUpiVpa={props.storeUpiVpa}
-          storeUpiPayeeName={props.storeUpiPayeeName}
-          onUpdateSplit={(p) => dispatch({ type: "SET_SPLIT_PAYMENTS", payload: p })}
-          onUpdateRedeemPoints={(pts) => dispatch({ type: "SET_REDEEM_POINTS", payload: pts })}
-          onSubmit={props.onCompleteSplitSale}
-          onClose={props.onClosePayment}
-        />
-      )}
+      <PaymentPanel
+        isOpen={props.isPaymentOpen}
+        totalPaise={props.totals.total}
+        splitPayments={state.splitPayments}
+        customer={state.customer}
+        redeemPoints={state.redeemPoints}
+        isSubmitting={props.isSubmitting}
+        errorMsg={props.submitError}
+        isOffline={props.isOffline}
+        storeName={props.storeName}
+        storeUpiVpa={props.storeUpiVpa}
+        storeUpiPayeeName={props.storeUpiPayeeName}
+        onUpdateSplit={(p) => dispatch({ type: "SET_SPLIT_PAYMENTS", payload: p })}
+        onUpdateRedeemPoints={(pts) => dispatch({ type: "SET_REDEEM_POINTS", payload: pts })}
+        onSubmit={props.onCompleteSplitSale}
+        onClose={props.onClosePayment}
+      />
 
       {(props.isHeldListOpen || props.isParkOpen) && (
         <HeldBillsModal
