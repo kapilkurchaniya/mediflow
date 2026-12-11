@@ -44,18 +44,62 @@ let cachedConfigKey = "";
 
 const DEFAULT_PUBLIC_APP_URL = "https://mediflowww.vercel.app";
 
+function isLocalhostUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "::1" ||
+      parsed.hostname === "0.0.0.0"
+    );
+  } catch {
+    return /localhost|127\.0\.0\.1/i.test(url);
+  }
+}
+
 export function isSmtpConfigured(): boolean {
   return Boolean(env.SMTP_HOST?.trim());
 }
 
 export function getAppBaseUrl(): string {
   const explicit = env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (explicit) return explicit.replace(/\/+$/, "");
+  if (explicit && !isLocalhostUrl(explicit)) {
+    return explicit.replace(/\/+$/, "");
+  }
   const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  if (vercelProd) {
+  if (vercelProd && !isLocalhostUrl(`https://${vercelProd}`)) {
     return `https://${vercelProd.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
   }
   return DEFAULT_PUBLIC_APP_URL;
+}
+
+export function isSafePublicSmtpHost(rawHost: string): boolean {
+  const host = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || /\s/.test(host)) return false;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "::1" ||
+    host === "::" ||
+    host.startsWith("fe80:") ||
+    host.startsWith("fc") ||
+    host.startsWith("fd")
+  ) {
+    return false;
+  }
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    return false; // Prefer FQDN over raw IP literals for SMTP
+  }
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host);
 }
 
 function buildTransporter(opts: {
@@ -65,6 +109,9 @@ function buildTransporter(opts: {
   user: string;
   pass: string;
 }): Transporter {
+  if (!isSafePublicSmtpHost(opts.host)) {
+    throw new Error("Invalid or disallowed SMTP host");
+  }
   const cleanPass =
     opts.host.toLowerCase() === "smtp.gmail.com" ? opts.pass.replace(/\s+/g, "") : opts.pass;
   return nodemailer.createTransport({
