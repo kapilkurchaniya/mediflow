@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db, schema } from "@/server/db";
 import { eq, and, desc } from "drizzle-orm";
 import { authenticateApiKey, apiError } from "@/server/api-auth";
-import { createExternalOrderForTenant } from "@/app/actions/external-orders";
+import { createExternalOrderForTenant } from "@/server/domain/external-orders";
 
 // ── Input schema ─────────────────────────────────────────────────────────────
 
