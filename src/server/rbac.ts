@@ -28,6 +28,15 @@ export function assertPermission(ctx: Pick<AuthCtx, "permissions">, p: Permissio
   if (!can(ctx, p)) throw new ForbiddenError(p);
 }
 
+export function assertStoreAccess(
+  ctx: Pick<AuthCtx, "allowedStoreIds">,
+  targetStoreId: string,
+): void {
+  if (ctx.allowedStoreIds !== "all" && !ctx.allowedStoreIds.includes(targetStoreId)) {
+    throw new ForbiddenError("store.access");
+  }
+}
+
 function buildAuthCtxFromMembershipRows(
   rows: PreloadedMembershipRow[],
   session: { tenantId: string; storeId: string },

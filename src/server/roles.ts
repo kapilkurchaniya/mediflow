@@ -37,9 +37,19 @@ export async function seedSystemRoles(tx: DbOrTx, tenantId: string): Promise<Rec
   return ids;
 }
 
-/** Runs seedSystemRoles for every tenant. Called after migrations so existing tenants get permissions. */
+/** Runs seedSystemRoles for every tenant inside per-tenant transactions. */
 export async function backfillSystemRoles(db: DbOrTx): Promise<number> {
   const all = await db.select({ id: tenants.id }).from(tenants);
-  for (const t of all) await seedSystemRoles(db, t.id);
+  const hasTransaction =
+    "transaction" in db && typeof (db as { transaction?: unknown }).transaction === "function";
+  for (const t of all) {
+    if (hasTransaction) {
+      await (db as { transaction: <T>(fn: (tx: DbOrTx) => Promise<T>) => Promise<T> }).transaction(
+        (tx) => seedSystemRoles(tx, t.id),
+      );
+    } else {
+      await seedSystemRoles(db, t.id);
+    }
+  }
   return all.length;
 }
