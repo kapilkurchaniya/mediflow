@@ -71,17 +71,28 @@ export async function allocateNextInvoiceNumber(
   deviceId: string,
 ): Promise<AllocatedInvoice> {
   return await db.transaction("rw", db.numberBlocks, async () => {
+    const currentFy = getOfflineFiscalYear();
     const activeBlocks = await db.numberBlocks
       .where("[storeId+deviceId+active]")
       .equals([storeId, deviceId, 1])
       .toArray();
 
-    // Sort by startSeq ASC to consume blocks consecutively
-    activeBlocks.sort((a, b) => a.startSeq - b.startSeq);
+    // Prefer blocks matching the current fiscal year, then sort by startSeq ASC
+    activeBlocks.sort((a, b) => {
+      const aCur = a.fiscalYear === currentFy ? 0 : 1;
+      const bCur = b.fiscalYear === currentFy ? 0 : 1;
+      if (aCur !== bCur) return aCur - bCur;
+      return a.startSeq - b.startSeq;
+    });
+
+    const hasCurrentFyBlock = activeBlocks.some(
+      (b) => b.fiscalYear === currentFy && b.nextSeq <= b.endSeq,
+    );
 
     let activeBlock: OfflineNumberBlock | undefined;
     for (const b of activeBlocks) {
-      if (b.nextSeq <= b.endSeq) {
+      const isStaleFy = hasCurrentFyBlock && b.fiscalYear !== currentFy;
+      if (!isStaleFy && b.nextSeq <= b.endSeq) {
         activeBlock = b;
         break;
       } else {

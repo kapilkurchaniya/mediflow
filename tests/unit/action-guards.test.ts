@@ -22,7 +22,6 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   acceptInviteAction: "public: a new person accepts an invitation; the one-time token in the link is the credential",
   changePasswordAction: "any signed-in user changes their OWN password (requires sign-in and the current password, no permission)",
   setupInitialPasswordAction: "any signed-in passwordless user sets their OWN initial password (requires requireAuth and passwordHash === null)",
-  createExternalOrderForTenant: "server-only helper called by /api/v1/orders after API-key auth",
   switchStoreAction: "any signed-in user switches their active store (enforces membership storeIds and store.switch_any)",
   getAllowedStoresAction: "any signed-in user retrieves their permitted active stores",
   logClientBoundaryError: "client error telemetry: reports caught React boundary exceptions with PII scrub",

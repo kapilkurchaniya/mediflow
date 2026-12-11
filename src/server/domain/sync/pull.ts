@@ -59,7 +59,7 @@ async function paginateTable(
   const rows = await db
     .select({
       record: table,
-      cursorTs: sql<string>`to_char(${updatedAtCol}, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      cursorTs: sql<string>`to_char(${updatedAtCol} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
     })
     .from(table)
     .where(and(...conds.filter(Boolean)))

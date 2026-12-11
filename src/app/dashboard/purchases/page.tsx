@@ -1,4 +1,4 @@
-import { getPurchases } from "@/app/actions/purchases";
+import { getPurchases, getPurchasesSummary } from "@/app/actions/purchases";
 import { Plus, FileInput, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { format } from "date-fns";
@@ -6,6 +6,7 @@ import { PageHeader, SearchForm, EmptyState } from "@/app/components/ui";
 import { formatINR, formatNumber } from "@/lib/format";
 import { DateRangeFilter } from "@/app/components/DateRangeFilter";
 import { ExportButton } from "@/app/components/ExportButton";
+import { Pagination } from "@/app/components/Pagination";
 import { resolveDateRange } from "@/lib/date-range";
 import { requirePagePermission, can } from "@/server/rbac";
 import { PurchasesDropWrapper } from "./_components/PurchasesDropWrapper";
@@ -16,7 +17,7 @@ export const metadata = { title: "Purchases" };
 export default async function PurchasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; range?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; range?: string; from?: string; to?: string }>;
 }) {
   const ctx = await requirePagePermission("purchase.view");
   const canCreate = can(ctx, "purchase.create");
@@ -27,8 +28,15 @@ export default async function PurchasesPage({
     to: params.to,
   });
 
-  const purchases = await getPurchases(dateRange.from, dateRange.to);
-  const total = purchases.reduce((a, { purchase }) => a + (purchase.totalAmount ?? 0), 0);
+  const page = Math.max(1, parseInt(params.page || "1", 10) || 1);
+  const PAGE_SIZE = 50;
+  const offset = (page - 1) * PAGE_SIZE;
+
+  const [purchases, summary] = await Promise.all([
+    getPurchases(dateRange.from, dateRange.to, { q: params.q, limit: PAGE_SIZE, offset }),
+    getPurchasesSummary(dateRange.from, dateRange.to, params.q),
+  ]);
+  const total = summary.totalAmount;
   const pendingSupplierRows = purchases.filter(({ purchase }) => Boolean(purchase.pendingSupplierMeta));
 
   return (
@@ -108,12 +116,13 @@ export default async function PurchasesPage({
       <div className="card overflow-hidden">
         <SearchForm placeholder="Search invoice no. or supplier">
           <span className="text-[12.5px] text-ink-500">
-            {formatNumber(purchases.length)} invoices ·{" "}
+            {formatNumber(summary.totalCount)} invoices ·{" "}
             <span className="font-medium text-ink-900 num">{formatINR(total)}</span>
           </span>
         </SearchForm>
 
         {purchases.length > 0 ? (
+          <>
           <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
@@ -174,6 +183,15 @@ export default async function PurchasesPage({
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={page}
+            totalCount={summary.totalCount}
+            pageSize={PAGE_SIZE}
+            basePath="/dashboard/purchases"
+            queryParams={{ q: params.q, range: params.range, from: params.from, to: params.to }}
+            itemLabel="invoices"
+          />
+          </>
         ) : (
           <EmptyState
             icon={FileInput}

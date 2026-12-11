@@ -1,5 +1,13 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { detectDistributorFormat } from "@/server/domain/import/distributor-invoice";
+
+function isValidSecret(provided: string | null, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 /**
  * Inbound Email-Bill Ingestion Webhook (C1).
@@ -9,7 +17,7 @@ import { detectDistributorFormat } from "@/server/domain/import/distributor-invo
 export async function POST(req: NextRequest) {
   const expectedSecret = process.env.INBOUND_EMAIL_WEBHOOK_SECRET;
   const providedSecret = req.headers.get("x-inbound-secret");
-  if (!expectedSecret || providedSecret !== expectedSecret) {
+  if (!isValidSecret(providedSecret, expectedSecret)) {
     return NextResponse.json({ error: "Unauthorized inbound webhook request" }, { status: 401 });
   }
 

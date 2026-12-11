@@ -8,7 +8,7 @@
  */
 
 import { db, schema, type DbOrTx } from "@/server/db";
-import { eq, and, sql, lte, or, isNull } from "drizzle-orm";
+import { eq, and, sql, lte, or, isNull, inArray } from "drizzle-orm";
 import { handlers } from "./handlers";
 import { recordWorkerStart, recordWorkerSuccess, recordWorkerFailure } from "@/server/observability/heartbeat";
 import { runWithJobContext } from "@/server/logging/context";
@@ -85,34 +85,69 @@ export async function processOutbox(limit = 25): Promise<ProcessResult> {
       errors: [],
     };
 
-  // 1. Fetch and lock pending events whose run time has arrived
+  // 1. Atomically claim pending events (or expired 'processing' leases) so concurrent workers cannot double-send
+  const leaseUntil = new Date(now.getTime() + 5 * 60 * 1000);
   const candidateEvents = await db.transaction(async (tx) => {
     const rows = await tx
       .select()
       .from(schema.outboxEvents)
       .where(
         and(
-          eq(schema.outboxEvents.status, "pending"),
           sql`${schema.outboxEvents.attempts} < ${MAX_ATTEMPTS}`,
           or(
-            isNull(schema.outboxEvents.nextAttemptAt),
-            lte(schema.outboxEvents.nextAttemptAt, now)
-          )
-        )
+            and(
+              eq(schema.outboxEvents.status, "pending"),
+              or(
+                isNull(schema.outboxEvents.nextAttemptAt),
+                lte(schema.outboxEvents.nextAttemptAt, now),
+              ),
+            ),
+            and(
+              eq(schema.outboxEvents.status, "processing"),
+              lte(schema.outboxEvents.nextAttemptAt, now),
+            ),
+          ),
+        ),
       )
       .orderBy(schema.outboxEvents.id)
       .limit(limit)
       .for("update", { skipLocked: true });
 
+    if (rows.length > 0) {
+      await tx
+        .update(schema.outboxEvents)
+        .set({ status: "processing", nextAttemptAt: leaseUntil })
+        .where(inArray(schema.outboxEvents.id, rows.map((r) => r.id)));
+    }
     return rows;
   });
 
   if (candidateEvents.length === 0) {
+    await recordWorkerSuccess(db, "outbox_worker", {
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+    }).catch(() => {});
     return result;
   }
 
-  // 2. Process each event independently so a single failure does not rollback the entire batch
+  // 2. Process each event independently within a 45s wall-clock budget
+  const deadlineMs = Date.now() + 45_000;
   for (const ev of candidateEvents) {
+    if (Date.now() > deadlineMs) {
+      // Release remaining claimed events back to pending for the next run
+      const remainingIds = candidateEvents
+        .slice(candidateEvents.indexOf(ev))
+        .map((r) => r.id);
+      if (remainingIds.length > 0) {
+        await db
+          .update(schema.outboxEvents)
+          .set({ status: "pending", nextAttemptAt: null })
+          .where(inArray(schema.outboxEvents.id, remainingIds))
+          .catch(() => {});
+      }
+      break;
+    }
     result.processed++;
     const handler = handlers[ev.type as OutboxType];
 

@@ -17,7 +17,7 @@ import { formatINR, formatNumber } from "@/lib/format";
 import { requirePagePermission, can } from "@/server/rbac";
 import { canViewCost } from "@/server/redact";
 import { BranchSettingsButton } from "./_components/BranchSettingsButton";
-import { EditMedicineButton } from "./_components/EditMedicineButton";
+import { InventoryEditProvider, InventoryEditTrigger } from "./_components/InventoryEditHost";
 import { BulkPackUpdaterModal } from "./_components/BulkPackUpdaterModal";
 import { MedicineCatalogFilterBar } from "./_components/MedicineCatalogFilterBar";
 import { InventoryKeys } from "./_components/InventoryKeys";
@@ -191,6 +191,14 @@ export default async function InventoryPage({
 
         {items.length > 0 ? (
           <>
+            <InventoryEditProvider
+            categories={categories}
+            manufacturers={manufacturers}
+            racks={racks}
+            extraSalts={extraSalts}
+            canAdjustStock={canAdjust}
+            canViewCost={allowCost}
+          >
             <TableWrapper>
               <table className="data-table data-table-sticky min-w-[850px]">
                 <thead>
@@ -244,11 +252,11 @@ export default async function InventoryPage({
                                 <Link
                                   href="/dashboard/purchases/reorder"
                                   className={`badge !h-[18px] !px-1.5 !text-[10px] font-mono ${
-                                    onHand === 0 ? "badge-danger" : "badge-warning"
+                                    onHand <= 0 ? "badge-danger" : "badge-warning"
                                   }`}
                                   title={`Stock ${onHand} is at or below Min Alert Qty (${effectiveMin}). Click to open Reorder Suggestions.`}
                                 >
-                                  {onHand === 0 ? `Out (Min ${effectiveMin})` : `Low ${onHand}/${effectiveMin}`}
+                                  {onHand <= 0 ? `Out (Min ${effectiveMin})` : `Low ${onHand}/${effectiveMin}`}
                                 </Link>
                               );
                             }
@@ -314,15 +322,9 @@ export default async function InventoryPage({
                             <Boxes className="w-4 h-4" />
                           </Link>
                           {canManage && (
-                            <EditMedicineButton
+                            <InventoryEditTrigger
                               medicine={medicine}
-                              categories={categories}
-                              manufacturers={manufacturers}
-                              racks={racks}
                               currentRackId={branchSettings?.rackId ?? null}
-                              extraSalts={extraSalts}
-                              canAdjustStock={canAdjust}
-                              canViewCost={allowCost}
                             />
                           )}
                           {canManage && (
@@ -339,6 +341,7 @@ export default async function InventoryPage({
                 </tbody>
               </table>
             </TableWrapper>
+          </InventoryEditProvider>
             <Pagination
               currentPage={page}
               pageSize={PAGE_SIZE}

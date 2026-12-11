@@ -57,8 +57,8 @@ export async function getDayBookReport(
   const summaryResult = await d
     .select({
       totalVouchers: sql<number>`count(distinct ${schema.journalEntries.id})::int`,
-      totalDebit: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::int`,
-      totalCredit: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::int`,
+      totalDebit: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::bigint`.mapWith(Number),
+      totalCredit: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::bigint`.mapWith(Number),
     })
     .from(schema.journalEntries)
     .leftJoin(schema.journalLines, eq(schema.journalEntries.id, schema.journalLines.entryId))
@@ -149,22 +149,23 @@ export async function getDayBookReport(
     .map((l) => l.partyId as string);
 
   const customerMap = new Map<string, string>();
-  if (customerIds.length > 0) {
-    const customers = await d
-      .select({ id: schema.customers.id, name: schema.customers.name })
-      .from(schema.customers)
-      .where(and(eq(schema.customers.tenantId, tenantId), inArray(schema.customers.id, customerIds)));
-    for (const c of customers) customerMap.set(c.id, c.name);
-  }
-
   const supplierMap = new Map<string, string>();
-  if (supplierIds.length > 0) {
-    const suppliers = await d
-      .select({ id: schema.suppliers.id, name: schema.suppliers.name })
-      .from(schema.suppliers)
-      .where(and(eq(schema.suppliers.tenantId, tenantId), inArray(schema.suppliers.id, supplierIds)));
-    for (const s of suppliers) supplierMap.set(s.id, s.name);
-  }
+  const [customers, suppliers] = await Promise.all([
+    customerIds.length > 0
+      ? d
+          .select({ id: schema.customers.id, name: schema.customers.name })
+          .from(schema.customers)
+          .where(and(eq(schema.customers.tenantId, tenantId), inArray(schema.customers.id, customerIds)))
+      : Promise.resolve([]),
+    supplierIds.length > 0
+      ? d
+          .select({ id: schema.suppliers.id, name: schema.suppliers.name })
+          .from(schema.suppliers)
+          .where(and(eq(schema.suppliers.tenantId, tenantId), inArray(schema.suppliers.id, supplierIds)))
+      : Promise.resolve([]),
+  ]);
+  for (const c of customers) customerMap.set(c.id, c.name);
+  for (const s of suppliers) supplierMap.set(s.id, s.name);
 
   const linesByEntry = new Map<string, DayBookLineItem[]>();
   for (const line of lineRows) {

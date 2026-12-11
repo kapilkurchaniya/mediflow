@@ -8,6 +8,7 @@ import { isAutoEmailEnabled, sendEmail } from "@/server/email/mailer";
 import { buildOwnerDailyDigestEmail } from "@/server/email/templates";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function isValidCronToken(token: string | undefined, expected: string | undefined): boolean {
   if (!expected || !token) return false;
@@ -40,42 +41,59 @@ export async function GET(req: Request) {
 
     let digestsSent = 0;
     let storesScanned = 0;
+    let failed = 0;
 
     for (const tenant of tenants) {
-      const toEmail = tenant.email?.trim();
-      if (!toEmail) continue;
-      if (!(await isAutoEmailEnabled(tenant.id, "autoOwnerDigest"))) continue;
+      try {
+        const toEmail = tenant.email?.trim();
+        if (!toEmail) continue;
+        if (!(await isAutoEmailEnabled(tenant.id, "autoOwnerDigest"))) continue;
 
-      const stores = await db
-        .select({ id: schema.stores.id, name: schema.stores.name })
-        .from(schema.stores)
-        .where(and(eq(schema.stores.tenantId, tenant.id), eq(schema.stores.isActive, true)));
+        const stores = await db
+          .select({ id: schema.stores.id, name: schema.stores.name })
+          .from(schema.stores)
+          .where(and(eq(schema.stores.tenantId, tenant.id), eq(schema.stores.isActive, true)));
 
-      for (const store of stores) {
-        storesScanned++;
-        const alerts = await getStoreNotifications(db, tenant.id, store.id);
-        if (alerts.length === 0) continue;
+        for (const store of stores) {
+          try {
+            storesScanned++;
+            const alerts = await getStoreNotifications(db, tenant.id, store.id);
+            if (alerts.length === 0) continue;
 
-        const rendered = buildOwnerDailyDigestEmail({
-          pharmacyName: tenant.name,
-          storeName: store.name,
-          dateLabel,
-          alerts: alerts.map((a) => ({
-            title: a.title,
-            description: a.message,
-            severity: a.type === "danger" ? "critical" : a.type,
-          })),
-        });
-        const res = await sendEmail({
-          to: toEmail,
-          ...rendered,
-          tenantId: tenant.id,
-          storeId: store.id,
-          template: "owner.digest",
-        });
-        if (res.sent || res.mode === "preview") {
-          digestsSent++;
+            const rendered = buildOwnerDailyDigestEmail({
+              pharmacyName: tenant.name,
+              storeName: store.name,
+              dateLabel,
+              alerts: alerts.map((a) => ({
+                title: a.title,
+                description: a.message,
+                severity: a.type === "danger" ? "critical" : a.type,
+              })),
+            });
+            const res = await sendEmail({
+              to: toEmail,
+              ...rendered,
+              tenantId: tenant.id,
+              storeId: store.id,
+              template: "owner.digest",
+            });
+            if (res.sent || res.mode === "preview") {
+              digestsSent++;
+            }
+          } catch (storeErr: unknown) {
+            failed++;
+            console.error(
+              `[cron/owner-digest] Store ${store.id} failed:`,
+              storeErr instanceof Error ? storeErr.message : String(storeErr),
+            );
+          }
         }
+      } catch (tenantErr: unknown) {
+        failed++;
+        console.error(
+          `[cron/owner-digest] Tenant ${tenant.id} failed:`,
+          tenantErr instanceof Error ? tenantErr.message : String(tenantErr),
+        );
       }
     }
 
@@ -84,6 +102,7 @@ export async function GET(req: Request) {
       timestamp: new Date().toISOString(),
       storesScanned,
       digestsSent,
+      failed,
     });
   } catch (err: unknown) {
     console.error("[cron/owner-digest] Failed:", err instanceof Error ? err.message : String(err));

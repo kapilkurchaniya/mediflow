@@ -19,7 +19,7 @@ function safeRevalidateTag(tag: string) {
   }
   try {
     if (typeof nextCache.revalidateTag === "function") {
-      nextCache.revalidateTag(tag, "max");
+      nextCache.revalidateTag(tag, { expire: 0 });
     }
   } catch {
     // Ignore outside Next.js request context (e.g. unit/integration tests)
@@ -64,7 +64,7 @@ export async function getCategories() {
     )
     .onConflictDoNothing();
 
-  safeRevalidateTag("tenant-categories");
+  safeRevalidateTag(`tenant-categories:${ctx.tenantId}`);
 
   return db
     .select()
@@ -104,7 +104,7 @@ export async function createCategory(name: string) {
       })
       .returning();
     revalidatePath("/dashboard/inventory");
-    safeRevalidateTag("tenant-categories");
+    safeRevalidateTag(`tenant-categories:${ctx.tenantId}`);
     return { success: true, category };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create category" };
@@ -149,7 +149,7 @@ export async function createManufacturer(name: string) {
       })
       .returning();
     revalidatePath("/dashboard/inventory");
-    safeRevalidateTag("tenant-manufacturers");
+    safeRevalidateTag(`tenant-manufacturers:${ctx.tenantId}`);
     return { success: true, manufacturer };
   } catch (err: unknown) {
     return { error: (err instanceof Error ? err.message : String(err)) || "Failed to create manufacturer" };
@@ -694,6 +694,7 @@ export async function updateMedicine(formData: FormData) {
       });
     });
 
+    safeRevalidateTag(`tenant-salts:${ctx.tenantId}`);
     revalidatePath("/dashboard/inventory");
     revalidatePath("/dashboard/inventory/batches");
     revalidatePath("/dashboard/sales/pos");
@@ -908,6 +909,7 @@ export async function bulkUpdateMedicinePackaging(payload: z.input<typeof BulkPa
       return { updatedMedicines, convertedBatches };
     });
 
+    safeRevalidateTag(`tenant-salts:${ctx.tenantId}`);
     revalidatePath("/dashboard/inventory");
     revalidatePath("/dashboard/inventory/batches");
     revalidatePath("/dashboard/sales/pos");
@@ -1110,6 +1112,7 @@ export async function discontinueOrDeleteMedicine(params: {
       return { deleted: false, message: msg };
     });
 
+    safeRevalidateTag(`tenant-salts:${ctx.tenantId}`);
     revalidatePath("/dashboard/inventory");
     revalidatePath("/dashboard/inventory/batches");
     revalidatePath("/dashboard/inventory/quarantine");

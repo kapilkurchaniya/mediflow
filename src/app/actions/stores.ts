@@ -17,7 +17,10 @@ import {
   type StoreListFilter,
 } from "@/server/domain/stores";
 
-const refresh = () => {
+import { invalidateTenantStoresCache } from "@/server/domain/stores/cached";
+
+const refresh = (tenantId: string) => {
+  invalidateTenantStoresCache(tenantId);
   revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/settings/stores");
   revalidatePath("/dashboard/sales/pos");
@@ -47,7 +50,7 @@ export const createStoreAction = protectedAction("store.manage")
   .inputSchema(CreateStoreInputSchema)
   .action(async ({ parsedInput, ctx }) => {
     const store = await db.transaction((tx) => createStore(tx, ctx, parsedInput));
-    refresh();
+    refresh(ctx.tenantId);
     return { success: true, store };
   });
 
@@ -65,7 +68,7 @@ export const updateStoreAction = protectedAction("store.manage")
     const store = await db.transaction((tx) =>
       updateStore(tx, ctx, parsedInput.storeId, parsedInput.data),
     );
-    refresh();
+    refresh(ctx.tenantId);
     return { success: true, store };
   });
 
@@ -76,7 +79,7 @@ export const deactivateStoreAction = protectedAction("store.manage")
   .inputSchema(z.object({ storeId: z.string().uuid() }))
   .action(async ({ parsedInput, ctx }) => {
     const store = await db.transaction((tx) => deactivateStore(tx, ctx, parsedInput.storeId));
-    refresh();
+    refresh(ctx.tenantId);
     return { success: true, store };
   });
 
@@ -87,6 +90,6 @@ export const reactivateStoreAction = protectedAction("store.manage")
   .inputSchema(z.object({ storeId: z.string().uuid() }))
   .action(async ({ parsedInput, ctx }) => {
     const store = await db.transaction((tx) => reactivateStore(tx, ctx, parsedInput.storeId));
-    refresh();
+    refresh(ctx.tenantId);
     return { success: true, store };
   });

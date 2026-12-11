@@ -52,8 +52,8 @@ export async function getAccountLedgerReport(
   if (dateRange.from) {
     const [openRes] = await d
       .select({
-        dr: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::int`,
-        cr: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::int`,
+        dr: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::bigint`.mapWith(Number),
+        cr: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::bigint`.mapWith(Number),
       })
       .from(schema.journalLines)
       .innerJoin(schema.journalEntries, eq(schema.journalLines.entryId, schema.journalEntries.id))
@@ -74,8 +74,8 @@ export async function getAccountLedgerReport(
     const lineIdNum = Number(cursor.lineId);
     const [cursorDeltaRes] = await d
       .select({
-        dr: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::int`,
-        cr: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::int`,
+        dr: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::bigint`.mapWith(Number),
+        cr: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::bigint`.mapWith(Number),
       })
       .from(schema.journalLines)
       .innerJoin(schema.journalEntries, eq(schema.journalLines.entryId, schema.journalEntries.id))
@@ -221,8 +221,8 @@ export async function getAccountLedgerReport(
 
   const [periodTotalsRes] = await d
     .select({
-      dr: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::int`,
-      cr: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::int`,
+      dr: sql<number>`coalesce(sum(${schema.journalLines.debit}), 0)::bigint`.mapWith(Number),
+      cr: sql<number>`coalesce(sum(${schema.journalLines.credit}), 0)::bigint`.mapWith(Number),
     })
     .from(schema.journalLines)
     .innerJoin(schema.journalEntries, eq(schema.journalLines.entryId, schema.journalEntries.id))

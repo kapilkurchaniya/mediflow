@@ -1,12 +1,23 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { PaymentPanel } from "./PaymentPanel";
-import { HeldBillsModal } from "./HeldBillsModal";
-import { SubstitutesModal } from "./SubstitutesModal";
-import { PromiseOrderModal } from "./PromiseOrderModal";
 import type { PosDataSource } from "../_data/posData";
 import { mapHeldItemsToCartLines } from "../_data/posData";
 import type { PosState, PosAction, PosCartLine } from "../_state/types";
+
+const HeldBillsModal = dynamic(
+  () => import("./HeldBillsModal").then((m) => m.HeldBillsModal),
+  { ssr: false },
+);
+const SubstitutesModal = dynamic(
+  () => import("./SubstitutesModal").then((m) => m.SubstitutesModal),
+  { ssr: false },
+);
+const PromiseOrderModal = dynamic(
+  () => import("./PromiseOrderModal").then((m) => m.PromiseOrderModal),
+  { ssr: false },
+);
 
 interface PosModalsProps {
   isPaymentOpen: boolean;
@@ -138,35 +149,41 @@ export function PosModals(props: PosModalsProps) {
         onClose={props.onClosePayment}
       />
 
-      <HeldBillsModal
-        isListOpen={props.isHeldListOpen}
-        isParkOpen={props.isParkOpen}
-        itemCount={state.cart.length}
-        dataSource={ds}
-        onHoldBill={handleHoldBill}
-        onResumeBill={handleResumeBill}
-        onClose={props.onCloseHeld}
-      />
+      {(props.isHeldListOpen || props.isParkOpen) && (
+        <HeldBillsModal
+          isListOpen={props.isHeldListOpen}
+          isParkOpen={props.isParkOpen}
+          itemCount={state.cart.length}
+          dataSource={ds}
+          onHoldBill={handleHoldBill}
+          onResumeBill={handleResumeBill}
+          onClose={props.onCloseHeld}
+        />
+      )}
 
-      <SubstitutesModal
-        isOpen={Boolean(props.substituteGeneric)}
-        genericName={props.substituteGeneric || ""}
-        dataSource={ds}
-        onSelectSubstitute={(m, b, all) => dispatch({ type: "ADD_LINE", payload: { medicine: m, batch: b, allBatches: all } })}
-        onClose={props.onCloseSubstitute}
-      />
+      {Boolean(props.substituteGeneric) && (
+        <SubstitutesModal
+          isOpen={Boolean(props.substituteGeneric)}
+          genericName={props.substituteGeneric || ""}
+          dataSource={ds}
+          onSelectSubstitute={(m, b, all) => dispatch({ type: "ADD_LINE", payload: { medicine: m, batch: b, allBatches: all } })}
+          onClose={props.onCloseSubstitute}
+        />
+      )}
 
-      <PromiseOrderModal
-        key={`${props.promiseMedicine?.id || "search"}:${state.customer?.id || "walkin"}:${Boolean(props.promiseMedicine)}`}
-        isOpen={Boolean(props.promiseMedicine)}
-        medicine={props.promiseMedicine}
-        defaultCustomerId={state.customer?.id ?? null}
-        defaultCustomerName={state.customer?.name}
-        defaultCustomerPhone={state.customer?.phone || ""}
-        dataSource={ds}
-        onSuccess={() => refreshMeta()}
-        onClose={props.onClosePromise}
-      />
+      {Boolean(props.promiseMedicine) && (
+        <PromiseOrderModal
+          key={`${props.promiseMedicine?.id || "search"}:${state.customer?.id || "walkin"}:${Boolean(props.promiseMedicine)}`}
+          isOpen={Boolean(props.promiseMedicine)}
+          medicine={props.promiseMedicine}
+          defaultCustomerId={state.customer?.id ?? null}
+          defaultCustomerName={state.customer?.name}
+          defaultCustomerPhone={state.customer?.phone || ""}
+          dataSource={ds}
+          onSuccess={() => refreshMeta()}
+          onClose={props.onClosePromise}
+        />
+      )}
     </>
   );
 }

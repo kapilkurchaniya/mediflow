@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { saveWhatsAppConfig } from "@/app/actions/whatsapp";
-import { Check, AlertCircle, Key, Phone, ShieldCheck, Globe } from "lucide-react";
+import { Check, AlertCircle, Key, Phone, ShieldCheck, Copy } from "lucide-react";
 import { FormSection, Field } from "@/app/components/ui";
 
 interface WhatsAppConfigData {
@@ -13,9 +13,18 @@ interface WhatsAppConfigData {
   isActive: boolean;
 }
 
-export function WhatsAppSettingsClient({ initialConfig }: { initialConfig: WhatsAppConfigData | null }) {
+export function WhatsAppSettingsClient({
+  initialConfig,
+  webhookUrl,
+  suggestedVerifyToken,
+}: {
+  initialConfig: WhatsAppConfigData | null;
+  webhookUrl: string;
+  suggestedVerifyToken: string;
+}) {
   const [isActive, setIsActive] = useState(initialConfig?.isActive ?? false);
   const [success, setSuccess] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
@@ -109,9 +118,21 @@ export function WhatsAppSettingsClient({ initialConfig }: { initialConfig: Whats
               <input
                 type="text"
                 readOnly
-                value="https://your-domain.com/api/webhooks/whatsapp"
+                value={webhookUrl}
                 className="input font-mono text-xs bg-ink-50 flex-1 text-ink-600"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(webhookUrl);
+                  setCopiedUrl(true);
+                  setTimeout(() => setCopiedUrl(false), 2000);
+                }}
+                className="btn btn-secondary btn-sm shrink-0"
+              >
+                {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedUrl ? "Copied" : "Copy"}
+              </button>
               <span className="badge badge-neutral">POST / GET</span>
             </div>
           </Field>
@@ -122,8 +143,8 @@ export function WhatsAppSettingsClient({ initialConfig }: { initialConfig: Whats
               <input
                 id="webhookVerifyToken"
                 name="webhookVerifyToken"
-                defaultValue={initialConfig?.webhookVerifyToken || "mediflow_wa_webhook"}
-                placeholder="mediflow_wa_webhook"
+                defaultValue={initialConfig?.webhookVerifyToken || suggestedVerifyToken}
+                placeholder="Enter a random secret verify token"
                 className="input pl-9 font-mono"
               />
             </div>

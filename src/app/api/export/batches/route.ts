@@ -1,6 +1,7 @@
 import { db, schema } from "@/server/db";
 import { eq, and, desc, sql, lte, gt, or } from "drizzle-orm";
 import { getAuthCtx, can } from "@/server/rbac";
+import { canViewCost } from "@/server/redact";
 import { format, addDays } from "date-fns";
 import { escapeCsvCell } from "@/lib/csv";
 
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
         headers: { "Content-Type": "application/json" },
       });
     }
+    const allowCost = canViewCost(ctx);
     const { searchParams } = new URL(request.url);
     const nearExpiry = searchParams.get("nearExpiry") === "true";
     const from = searchParams.get("from");
@@ -43,10 +45,10 @@ export async function GET(request: Request) {
       "Batch No",
       "Expiry Date",
       "Quantity On Hand",
-      "Purchase Rate PTR (₹)",
+      ...(allowCost ? ["Purchase Rate PTR (₹)"] : []),
       "MRP (₹)",
       "Sale Rate (₹)",
-      "Stock Valuation (₹)",
+      ...(allowCost ? ["Stock Valuation (₹)"] : []),
       "Status",
     ].join(",");
 
@@ -111,10 +113,10 @@ export async function GET(request: Request) {
                 escapeCsvCell(batch.batchNo),
                 escapeCsvCell(batch.expiryDate),
                 batch.qtyOnHand,
-                ((batch.purchaseRate || 0) / 100).toFixed(2),
+                ...(allowCost ? [((batch.purchaseRate || 0) / 100).toFixed(2)] : []),
                 ((batch.mrp || 0) / 100).toFixed(2),
                 ((batch.saleRate || batch.mrp || 0) / 100).toFixed(2),
-                valuation,
+                ...(allowCost ? [valuation] : []),
                 escapeCsvCell(batch.status),
               ].join(","));
             }

@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { db, schema } from "@/server/db";
-import { eq, and, desc, gte, lte, isNotNull } from "drizzle-orm";
+import { eq, and, desc, gte, lte, isNotNull, ilike, or, sql } from "drizzle-orm";
 import { requirePermission } from "@/server/rbac";
 import { protectedAction } from "@/server/action";
 import { revalidatePath } from "next/cache";
@@ -25,7 +25,11 @@ export async function getMedicineSupplierHistoryAction(medicineId: string) {
   return getMedicineSupplierHistory(db, ctx.tenantId, validId);
 }
 
-export async function getPurchases(dateFrom?: string | null, dateTo?: string | null) {
+export async function getPurchases(
+  dateFrom?: string | null,
+  dateTo?: string | null,
+  opts?: { q?: string | null; limit?: number; offset?: number },
+) {
   const ctx = await requirePermission("purchase.view");
 
   const conditions = [
@@ -39,6 +43,20 @@ export async function getPurchases(dateFrom?: string | null, dateTo?: string | n
   if (dateTo) {
     conditions.push(lte(schema.purchases.invoiceDate, dateTo));
   }
+  const q = opts?.q?.trim();
+  if (q) {
+    const pattern = `%${q}%`;
+    conditions.push(
+      or(
+        ilike(schema.purchases.supplierInvoiceNo, pattern),
+        ilike(schema.purchases.purchaseNo, pattern),
+        ilike(schema.suppliers.name, pattern),
+      )!,
+    );
+  }
+
+  const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 200);
+  const offset = Math.max(opts?.offset ?? 0, 0);
 
   return db
     .select({
@@ -48,7 +66,49 @@ export async function getPurchases(dateFrom?: string | null, dateTo?: string | n
     .from(schema.purchases)
     .innerJoin(schema.suppliers, eq(schema.purchases.supplierId, schema.suppliers.id))
     .where(and(...conditions))
-    .orderBy(desc(schema.purchases.invoiceDate));
+    .orderBy(desc(schema.purchases.invoiceDate))
+    .limit(limit)
+    .offset(offset);
+}
+
+export async function getPurchasesSummary(
+  dateFrom?: string | null,
+  dateTo?: string | null,
+  q?: string | null,
+) {
+  const ctx = await requirePermission("purchase.view");
+
+  const conditions = [
+    eq(schema.purchases.tenantId, ctx.tenantId),
+    eq(schema.purchases.storeId, ctx.storeId),
+  ];
+  if (dateFrom) conditions.push(gte(schema.purchases.invoiceDate, dateFrom));
+  if (dateTo) conditions.push(lte(schema.purchases.invoiceDate, dateTo));
+  const cleanQ = q?.trim();
+  if (cleanQ) {
+    const pattern = `%${cleanQ}%`;
+    conditions.push(
+      or(
+        ilike(schema.purchases.supplierInvoiceNo, pattern),
+        ilike(schema.purchases.purchaseNo, pattern),
+        ilike(schema.suppliers.name, pattern),
+      )!,
+    );
+  }
+
+  const [agg] = await db
+    .select({
+      totalCount: sql<number>`count(*)::int`,
+      totalAmount: sql<number>`coalesce(sum(${schema.purchases.totalAmount}), 0)::bigint`.mapWith(Number),
+    })
+    .from(schema.purchases)
+    .innerJoin(schema.suppliers, eq(schema.purchases.supplierId, schema.suppliers.id))
+    .where(and(...conditions));
+
+  return {
+    totalCount: agg?.totalCount ?? 0,
+    totalAmount: agg?.totalAmount ?? 0,
+  };
 }
 
 export async function getPurchaseById(purchaseId: string) {

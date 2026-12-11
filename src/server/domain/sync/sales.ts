@@ -175,11 +175,21 @@ export async function ingestOfflineSales(
       results.push(result);
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
+      const pgCode = error.code ?? "";
+      const isTransient =
+        !(err instanceof DomainError) &&
+        (pgCode === "40P01" ||
+          pgCode === "40001" ||
+          pgCode === "55P03" ||
+          pgCode === "57P01" ||
+          pgCode.startsWith("08") ||
+          /ECONNRESET|ETIMEDOUT|Connection terminated|timeout/i.test(error.message ?? ""));
       results.push({
         clientSaleId: s.clientSaleId,
         status: "rejected",
-        code: error.code || "INGEST_FAILED",
+        code: error.code || (isTransient ? "TRANSIENT_ERROR" : "INGEST_FAILED"),
         error: error.message || "Failed to ingest offline sale.",
+        retryable: isTransient,
       });
     }
   }

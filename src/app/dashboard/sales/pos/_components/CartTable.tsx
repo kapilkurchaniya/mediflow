@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ShoppingCart, Trash2, AlertTriangle, AlertCircle, ShieldAlert, Sparkles, Tag, Zap } from "lucide-react";
 import { formatINR } from "@/lib/format";
 import { computeSaleLine } from "@/lib/money";
@@ -72,7 +72,7 @@ interface CartTableProps {
   onFocusSearch?: () => void;
 }
 
-export function CartTable({
+export const CartTable = memo(function CartTable({
   cart,
   revalidationAlert,
   rxWarning,
@@ -407,4 +407,4 @@ export function CartTable({
       )}
     </div>
   );
-}
+});

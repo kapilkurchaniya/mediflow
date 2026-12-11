@@ -78,7 +78,7 @@ export function EditMedicineButton(props: EditMedicineButtonProps) {
   );
 }
 
-function EditMedicineDrawer({
+export function EditMedicineDrawer({
   medicine,
   categories,
   manufacturers,

@@ -195,12 +195,16 @@ jobs:
         if: steps.deploy-vercel.outputs.url != ''
         run: |
           DEPLOY_URL="${{ steps.deploy-vercel.outputs.url }}"
-          echo "Checking health of $DEPLOY_URL..."
-          sleep 5
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$DEPLOY_URL/api/health" || echo "000")
-          echo "Health endpoint returned HTTP $HTTP_STATUS"
-          if [ "$HTTP_STATUS" -ne 200 ] && [ "$HTTP_STATUS" -ne 307 ] && [ "$HTTP_STATUS" -ne 308 ]; then
-            echo "::warning::Health check returned status $HTTP_STATUS"
-          else
-            echo "✅ Health check passed with HTTP $HTTP_STATUS"
-          fi
+          echo "Checking readiness of $DEPLOY_URL..."
+          HTTP_STATUS="000"
+          for attempt in 1 2 3; do
+            sleep 5
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$DEPLOY_URL/api/health?probe=readiness" || echo "000")
+            echo "Attempt $attempt: Health endpoint returned HTTP $HTTP_STATUS"
+            if [ "$HTTP_STATUS" -eq 200 ]; then
+              echo "✅ Readiness health check passed with HTTP $HTTP_STATUS"
+              exit 0
+            fi
+          done
+          echo "::error::Readiness health check failed with HTTP $HTTP_STATUS"
+          exit 1

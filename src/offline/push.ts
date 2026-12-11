@@ -88,6 +88,7 @@ export async function pushOfflineSales(
       body: JSON.stringify({
         sales: eligible.map((s) => s.payload),
       }),
+      signal: AbortSignal.timeout(30_000),
     });
 
     if (!res.ok) {
@@ -124,22 +125,39 @@ export async function pushOfflineSales(
               .equals(item.clientSaleId)
               .delete();
           } else if (item.status === "rejected") {
-            rejectedCount++;
-            sale.status = "rejected";
-            sale.lastError = item.error;
-            sale.errorRetryable = false;
-            sale.updatedAt = new Date().toISOString();
-            await db.pendingSales.put(sale);
+            if (item.retryable) {
+              const retries = (sale.retryCount ?? 0) + 1;
+              const backoffMs = Math.min(Math.pow(2, retries) * 5_000, 10 * 60 * 1000);
+              sale.status = "pending";
+              sale.retryCount = retries;
+              sale.lastError = item.error;
+              sale.errorRetryable = true;
+              sale.nextRetryAt = new Date(Date.now() + backoffMs).toISOString();
+              sale.updatedAt = new Date().toISOString();
+              await db.pendingSales.put(sale);
+            } else {
+              rejectedCount++;
+              sale.status = "rejected";
+              sale.lastError = item.error;
+              sale.errorRetryable = false;
+              sale.updatedAt = new Date().toISOString();
+              await db.pendingSales.put(sale);
 
-            await db.syncConflicts.put({
-              id: `conflict-${item.clientSaleId}`,
-              storeId: config.storeId,
-              deviceId: config.deviceId,
-              clientSaleId: item.clientSaleId,
-              conflictType: "rejected_sale",
-              message: item.error,
-              createdAt: new Date().toISOString(),
-            });
+              await db.provisionalAllocations
+                .where("clientSaleId")
+                .equals(item.clientSaleId)
+                .delete();
+
+              await db.syncConflicts.put({
+                id: `conflict-${item.clientSaleId}`,
+                storeId: config.storeId,
+                deviceId: config.deviceId,
+                clientSaleId: item.clientSaleId,
+                conflictType: "rejected_sale",
+                message: item.error,
+                createdAt: new Date().toISOString(),
+              });
+            }
           }
         }
       },

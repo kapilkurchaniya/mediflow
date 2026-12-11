@@ -1,7 +1,7 @@
 "use server";
 
 import { db, schema } from "@/server/db";
-import { requirePermission } from "@/server/rbac";
+import { assertStoreAccess, requirePermission } from "@/server/rbac";
 import { writeAudit } from "@/server/audit";
 import { revalidatePath } from "next/cache";
 import {
@@ -61,6 +61,7 @@ export async function createTransferFromRedistributionAction(params: {
   notes?: string;
 }): Promise<{ success: boolean; transferId: string; transferNo: string; error?: string }> {
   const ctx = await requirePermission("inventory.transfer");
+  assertStoreAccess(ctx, params.fromStoreId);
 
   try {
     const result = await db.transaction(async (tx) => {
