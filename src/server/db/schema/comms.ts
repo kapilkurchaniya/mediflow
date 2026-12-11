@@ -135,7 +135,9 @@ export const smsTemplates = pgTable(
   (t) => [
     index("sms_templates_tenant_idx").on(t.tenantId),
     index("sms_templates_tenant_name_idx").on(t.tenantId, t.name),
-    uniqueIndex("sms_templates_tenant_dlt_uq").on(t.tenantId, t.dltTemplateId),
+    uniqueIndex("sms_templates_tenant_dlt_uq")
+      .on(t.tenantId, t.dltTemplateId)
+      .where(sql`${t.dltTemplateId} <> ''`),
   ],
 );
 
