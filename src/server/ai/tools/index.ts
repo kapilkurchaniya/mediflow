@@ -12,6 +12,7 @@ import { draftPurchaseOrderTool } from "./draft-po";
 import { expiryRedistributionTool } from "./expiry-redistribution";
 import { explainGstMismatchTool } from "./explain-gst";
 import { webSearchTool } from "./web-search";
+import { appGuideTool } from "./app-guide";
 
 export {
   stockDetailsTool,
@@ -27,6 +28,7 @@ export {
   expiryRedistributionTool,
   explainGstMismatchTool,
   webSearchTool,
+  appGuideTool,
 };
 
 export const ALL_AI_TOOLS: MediFlowAiTool[] = [
@@ -43,5 +45,6 @@ export const ALL_AI_TOOLS: MediFlowAiTool[] = [
   expiryRedistributionTool as MediFlowAiTool,
   explainGstMismatchTool as MediFlowAiTool,
   webSearchTool as MediFlowAiTool,
+  appGuideTool as MediFlowAiTool,
 ];
 

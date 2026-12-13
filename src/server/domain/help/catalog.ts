@@ -606,16 +606,20 @@ export const HELP_ARTICLES: HelpArticle[] = [
           "Ask about today's revenue, low-stock medicines, near-expiry batches, GST summaries, or how to perform a MediFlow workflow.",
       },
       {
-        title: "4. Jump Faster with Command Palette",
+        title: "4. Jump Faster with Command Palette, Calculator & Shortcuts Sheet",
         content:
-          "Press Cmd+K / Ctrl+K (or click the top search bar) to jump straight to any screen, setting, or Ask MediFlow.",
-        shortcutKey: "Ctrl+K / Cmd+K",
+          "Press Cmd+K / Ctrl+K (or click the 'Search or jump to…' bar in the top header) to jump straight to any screen, setting, or Ask MediFlow. Press F12 or Alt+F12 anywhere (or select 'Open Counter Calculator' in the Command Palette) to open the floating Counter Calculator, and press ? or Ctrl+F1 (or click the '?' icon in the top header) to view all keyboard shortcuts.",
+        shortcutKey: "Ctrl+K / F12 / ?",
       },
     ],
     faqs: [
       {
         q: "Can I move the Ask MediFlow button if it overlaps a sidebar item?",
         a: "Yes. Grab and drag the Ask MediFlow pill anywhere on the screen; it snaps cleanly inside the viewport and remembers its position.",
+      },
+      {
+        q: "How do I open the Counter Calculator in MediFlow?",
+        a: "Press F12 or Alt+F12 from anywhere in the dashboard (even inside modals), or click 'Search or jump to…' (Ctrl+K / Cmd+K) and choose 'Open Counter Calculator'. Press Esc or F12 to close it.",
       },
     ],
     relatedSlugs: ["custom-billing-templates", "stock-ocr-and-csv-import"],
@@ -625,6 +629,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
       "assistant",
       "ctrl+j",
       "command palette",
+      "calculator",
+      "f12",
+      "shortcuts",
       "draggable",
       "movable",
       "chat",

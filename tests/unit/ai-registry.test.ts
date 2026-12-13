@@ -38,6 +38,7 @@ describe("MediFlow AI Tool Registry & Permission Guard", () => {
     expect(tools["draft_purchase_order"]).toBeDefined();
     expect(tools["expiry_redistribution"]).toBeDefined();
     expect(tools["explain_gst_mismatch"]).toBeDefined();
+    expect(tools["search_app_guide"]).toBeDefined();
   });
 
   it("excludes tools when user lacks the corresponding permission", () => {
@@ -56,6 +57,7 @@ describe("MediFlow AI Tool Registry & Permission Guard", () => {
     expect(tools["get_stock_details"]).toBeDefined();
     expect(tools["get_sales_summary"]).toBeDefined();
     expect(tools["add_to_bill"]).toBeDefined();
+    expect(tools["search_app_guide"]).toBeDefined();
 
     // Restricted tools MUST BE completely absent
     expect(tools["get_purchase_summary"]).toBeUndefined();

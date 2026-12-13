@@ -14,6 +14,7 @@ import { useKeyAction } from "@/lib/keyboard/KeyboardProvider";
 const SUGGESTIONS = [
   "Show low-stock items",
   "Today's sales summary",
+  "How do I open the calculator?",
   "Check interaction: Ibuprofen and Aspirin",
   "Draft PO for low stock items",
   "Explain GSTR-2B mismatches",
@@ -368,7 +369,7 @@ export function AIAssistant() {
                 {isListening ? "Listening..." : "How can I help you today?"}
               </p>
               <p className="text-[12px] text-ink-500 mb-6">
-                Ask about sales, stock, purchase orders, or select a suggestion below.
+                Ask about sales, stock, app shortcuts, workflows, or select a suggestion below.
               </p>
 
               <div className="flex flex-wrap justify-center gap-2">
